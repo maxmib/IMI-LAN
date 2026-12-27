@@ -113,6 +113,8 @@ func (d *recorderDeps) withDefaults() {
 }
 
 type cameraStatus struct {
+	NextChange   string    `json:"next_change,omitempty"`
+	InSchedule   bool      `json:"in_schedule"`
 	AudioState   string    `json:"audio_state"`
 	AudioWarning string    `json:"audio_warning,omitempty"`
 	Name         string    `json:"name"`
@@ -163,6 +165,7 @@ type timerFiredEvent struct {
 }
 
 type recordingManager struct {
+	plans      map[string]*weeklyPlan
 	deps       recorderDeps
 	candidates []dirCandidate
 	allowAny   bool
@@ -233,6 +236,9 @@ func (m *recordingManager) loop() {
 	defer diskT.Stop()
 	orgT := time.NewTicker(m.deps.organizeEvery)
 	defer orgT.Stop()
+	untilMinute := func() time.Duration { now := m.deps.now(); return now.Truncate(time.Minute).Add(time.Minute).Sub(now) }
+	boundary := time.NewTimer(untilMinute())
+	defer boundary.Stop()
 	for {
 		select {
 		case <-m.stop:
@@ -247,6 +253,9 @@ func (m *recordingManager) loop() {
 			case timerFiredEvent:
 				m.onTimerFiredLocked(e)
 			}
+		case <-boundary.C:
+			m.reconcileSchedulesLocked()
+			boundary.Reset(untilMinute())
 		case <-streamT.C:
 			m.refreshStreamsLocked()
 		case <-pruneT.C:
@@ -322,6 +331,16 @@ func (m *recordingManager) close() {
 func (m *recordingManager) applySettingsLocked(next recordingSettings) {
 	next.normalize()
 	m.settings = next
+	m.plans = make(map[string]*weeklyPlan)
+	for name, cs := range next.Cameras {
+		plan, err := cs.compilePlan()
+		if err != nil {
+			plan = new(weeklyPlan)
+		}
+		if plan != nil {
+			m.plans[name] = plan
+		}
+	}
 	resolved, err := resolveSettingsDir(next, m.candidates, m.allowAny, m.defaultDir)
 	if err != nil {
 		m.dirWritable = false
@@ -428,7 +447,7 @@ func (m *recordingManager) desiredRunLocked(name string) bool {
 	if !ok || !cs.Enabled {
 		return false
 	}
-	return m.streamNames[name]
+	return m.streamNames[name] && m.plans[name].allows(m.deps.now())
 }
 
 func (m *recordingManager) setStateLocked(rt *cameraRuntime, state string) {
@@ -531,6 +550,9 @@ func (m *recordingManager) reconcileOneLocked(rt *cameraRuntime) {
 		case !m.settings.Enabled, !camCfg || !cs.Enabled:
 			rt.lastError = ""
 			m.setStateLocked(rt, stateDisabled)
+		case !m.plans[rt.name].allows(now):
+			rt.lastError = ""
+			m.setStateLocked(rt, "scheduled")
 		case m.deps.ffmpegPath == "":
 			rt.lastError = "ffmpeg 不可用"
 			m.setStateLocked(rt, stateError)
@@ -888,8 +910,13 @@ func (m *recordingManager) snapshotLocked() ([]cameraStatus, int64, bool) {
 		if m.effectiveDir != "" && (rt.proc != nil || state == stateRecording) {
 			active = detectActiveSegmentFile(filepath.Join(m.effectiveDir, m.settings.folderFor(name)), now, m.settings.SegmentSecs)
 		}
+		next := ""
+		if cs.Enabled && m.settings.Enabled {
+			next = m.plans[name].next(now)
+		}
 		audioState, warning := rt.audioStatus(cs.Audio, m.desiredRunLocked(name), now)
 		out = append(out, cameraStatus{
+			NextChange: next, InSchedule: m.plans[name].allows(now),
 			AudioState: audioState, AudioWarning: warning,
 			Name:       name,
 			Enabled:    cs.Enabled,

@@ -257,6 +257,7 @@ func (s *recordingService) handleStatus(w http.ResponseWriter, r *http.Request) 
 	set := s.currentSettings()
 	cams, usage, diskLow, dir, dirLabel, dirError, dirWritable, free, total := s.mgr.fullSnapshot()
 	resp := map[string]any{
+		"timezone":        time.Now().Format("MST -07:00"),
 		"audio_supported": s.ffmpegAvailable,
 		"available":       s.ffmpegAvailable,
 		"ffmpeg_version":  s.ffmpegVersion,
@@ -359,9 +360,11 @@ func (s *recordingService) handleSettingsPut(w http.ResponseWriter, r *http.Requ
 			cur.Enabled = false
 		default:
 			var obj struct {
-				Enabled *bool  `json:"enabled"`
-				Audio   *bool  `json:"audio"`
-				Label   string `json:"label"`
+				Mode    *string            `json:"mode"`
+				Periods *[]recordingPeriod `json:"periods"`
+				Enabled *bool              `json:"enabled"`
+				Audio   *bool              `json:"audio"`
+				Label   string             `json:"label"`
 			}
 			if err := json.Unmarshal(raw, &obj); err != nil {
 				writeRecordingError(w, http.StatusBadRequest, fmt.Sprintf("摄像头 %q 的设置格式错误", name))
@@ -369,6 +372,12 @@ func (s *recordingService) handleSettingsPut(w http.ResponseWriter, r *http.Requ
 			}
 			if obj.Enabled != nil {
 				cur.Enabled = *obj.Enabled
+			}
+			if obj.Mode != nil {
+				cur.Mode = *obj.Mode
+			}
+			if obj.Periods != nil {
+				cur.Periods = *obj.Periods
 			}
 			if obj.Audio != nil {
 				cur.Audio = *obj.Audio

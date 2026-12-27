@@ -1,6 +1,7 @@
 // 录像设置/文件相关的前端逻辑与 API 封装。
 // 桌面端通过 go2rtc 页面地址的 ?recBase=...&recording=1 指向本机侧车网关；
 // fnOS 通过 /__imi/health 的 recording 能力位判断（同源相对路径）。
+import { timeoutSignal } from './utils.js';
 import { gatewayHealthSnapshot } from './api.js';
 
 export function resolveRecordingSupport({ search, health } = {}) {
@@ -97,10 +98,12 @@ async function recFetch(support, path, options = {}) {
   });
   if (!res.ok) {
     let msg = '';
+    let gatewayError = false;
     try {
       const text = await res.text();
       try {
         const data = JSON.parse(text);
+        gatewayError = typeof data?.error === 'string' && !!data.error.trim();
         msg = data?.error || text;
       } catch {
         msg = text;
@@ -108,28 +111,32 @@ async function recFetch(support, path, options = {}) {
     } catch { /* noop */ }
     const err = new Error(msg || `HTTP ${res.status}`);
     err.status = res.status;
+    err.gatewayError = gatewayError;
     throw err;
   }
   return res;
 }
 
-export async function fetchRecordingStatus(support) {
-  const res = await recFetch(support, '/recording/status');
+export async function fetchRecordingStatus(support, signal) {
+  const res = await recFetch(support, '/recording/status', { signal });
   return res.json();
 }
 
-export async function fetchRecordingSettings(support) {
-  const res = await recFetch(support, '/recording/settings');
+export async function fetchRecordingSettings(support, signal) {
+  const res = await recFetch(support, '/recording/settings', { signal });
   return res.json();
 }
 
 export async function saveRecordingSettings(support, patch) {
   const res = await recFetch(support, '/recording/settings', {
+    signal: timeoutSignal(15000),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
   });
-  return res.json();
+  const result = await res.json();
+  if (res.status !== 200 || result?.ok !== true) throw new Error('设置响应无效');
+  return result;
 }
 
 export async function fetchRecordingFiles(support, camera) {

@@ -67,3 +67,51 @@
 
 body.is-tv .rec-dir-btn, body.is-tv .rec-chips button, body.is-tv .rec-file-row { min-height: 48px; }
 body.is-tv .rec-download { min-height: 44px; }
+
+.rec-cameras, .rec-plan, .rec-period { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.rec-camera { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); }
+.rec-camera summary { display: flex; gap: 8px; align-items: center; cursor: pointer; padding: 12px; font-size: 12px; }
+.rec-camera summary::-webkit-details-marker { display: none; }
+.rec-camera summary::after { content: ''; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin: 0 3px 3px; }
+.rec-camera[open] summary::after { transform: rotate(225deg); margin-bottom: -3px; }
+.rec-camera .rec-cam-info { flex: 1; }
+.rec-body { padding: 0 12px 12px; border-top: 1px solid var(--border); }
+.rec-body .settings-row { padding: 8px 0; font-size: 12px; }
+.rec-plan { margin: 4px 0 0; border: 0; padding: 0; }
+.rec-plan .seg { width: 100%; display: flex; }
+.rec-plan .seg button { flex: 1; min-height: 32px; }
+.rec-period { padding: 10px; background: var(--surface-2); border-radius: 8px; }
+.rec-week, .rec-clock { display: grid; gap: 4px; align-items: center; font-size: 12px; }
+.rec-week { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.rec-clock { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 26px; }
+.rec-week button { min-width: 0; width: 100%; min-height: 34px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--foreground); text-align: center; padding: 0; }
+.rec-clock .rec-time-btn { width: 100%; min-width: 0; height: 34px; min-height: 34px; padding: 0 8px; justify-content: center; gap: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.rec-clock .rec-time-btn svg { flex: none; opacity: .65; }
+.rec-clock-dialog { padding: 8px; }
+.rec-clock-cols { display: grid; grid-template-columns: repeat(2, 58px); gap: 6px; }
+.rec-clock-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rec-clock-head { color: var(--muted); font-size: 10.5px; text-align: center; }
+.rec-clock-col { display: flex; flex-direction: column; gap: 2px; max-height: 176px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -ms-overflow-style: none; }
+.rec-clock-col::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.rec-clock-col button { flex: none; min-height: 30px; border-radius: 6px; background: transparent; color: var(--foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
+.rec-clock-col button:hover, .rec-clock-col button:focus-visible { background: var(--surface-2); outline: none; }
+.rec-clock-col button.on { background: var(--accent); color: var(--accent-foreground, #fff); font-weight: 600; }
+.rec-clock button { font-size: 18px; color: var(--muted); height: 32px; }
+.rec-week button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-soft-fg); border-color: var(--accent); }
+.rec-plan .settings-actions { justify-content: end; }
+
+/* Settings drawer: match the card grouping used by the other settings panes. */
+.rec-panel { gap: 14px; }
+.rec-panel .set-sec { margin-bottom: 0; padding: 2px 16px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xl); }
+.rec-panel .set-sec > .set-label { display: block; margin: 0; padding: 12px 0 10px; border-bottom: 1px solid var(--separator); font-size: 12.5px; font-weight: 650; letter-spacing: 0; color: var(--overlay-foreground, var(--foreground)); }
+.rec-panel .set-sec > .rec-status { border: 0; border-radius: 0; padding: 12px 0 4px; background: transparent; }
+.rec-panel .set-sec > .settings-row:first-child { border-top: 0; }
+.rec-panel .set-sec > .set-hint { margin: 8px 0 6px; }
+.rec-panel .rec-cameras { padding-top: 10px; }
+
+@media (max-width: 760px) {
+  .rec-panel .settings-row { flex-wrap: wrap; gap: 8px; }
+  .rec-panel .settings-row > span:first-child { flex: 1 1 auto; min-width: 80px; white-space: nowrap; }
+  .rec-panel .settings-row .seg { max-width: 100%; overflow-x: auto; }
+  .rec-panel .rec-dir-desktop { flex-wrap: wrap; }
+}

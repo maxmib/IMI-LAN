@@ -66,12 +66,19 @@ body.is-tv .ptz-pad { width: 164px; height: 164px; }
 body.is-tv .ptz-pad button { min-height: 46px; }
 
 body.is-tv .modal-backdrop { padding: 32px; }
-body.is-tv .settings-drawer { width: min(780px, 100%); max-height: 90vh; }
-body.is-tv .drawer-head { padding: 24px 28px 12px; }
-body.is-tv .drawer-head h2 { font-size: 22px; }
 body.is-tv .set-tabs { padding: 0 28px 14px; gap: 6px; }
 body.is-tv .set-tabs button { min-height: 46px; font-size: 15px; }
-body.is-tv .drawer-body { padding: 20px 28px 28px; }
+body.is-tv .settings-drawer { width: min(980px, 100%); max-height: 90vh; height: 90vh; }
+body.is-tv .main-head { padding: 24px 28px 14px; }
+body.is-tv .main-head h1 { font-size: 22px; }
+body.is-tv .main-head p { font-size: 14px; }
+body.is-tv .set-side { flex-basis: 232px; }
+body.is-tv .side-title b { font-size: 17px; }
+body.is-tv .nav-item { min-height: 48px; font-size: 15px; }
+body.is-tv .drawer-body { padding: 16px 28px 28px; }
+body.is-tv .set-row { min-height: 64px; }
+body.is-tv .row-text b { font-size: 15px; }
+body.is-tv .row-text span { font-size: 12.5px; }
 body.is-tv .set-label { font-size: 13px; }
 body.is-tv .set-hint { font-size: 12.5px; }
 body.is-tv .seg { padding: 4px; }

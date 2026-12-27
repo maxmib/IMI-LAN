@@ -165,10 +165,12 @@ func (s *recordingSettings) assignFolders() bool {
 }
 
 type cameraSetting struct {
-	Audio   bool   `json:"audio,omitempty"`
-	Enabled bool   `json:"enabled"`
-	Label   string `json:"label,omitempty"`  // 米家设备显示名（用于生成中文目录）
-	Folder  string `json:"folder,omitempty"` // 录像子目录名（首次拿到 Label 时固定，改名不迁移）
+	Mode    string            `json:"mode,omitempty"`
+	Periods []recordingPeriod `json:"periods,omitempty"`
+	Audio   bool              `json:"audio,omitempty"`
+	Enabled bool              `json:"enabled"`
+	Label   string            `json:"label,omitempty"`  // 米家设备显示名（用于生成中文目录）
+	Folder  string            `json:"folder,omitempty"` // 录像子目录名（首次拿到 Label 时固定，改名不迁移）
 }
 
 type recordingSettings struct {
@@ -218,6 +220,9 @@ func (s recordingSettings) validate() error {
 		return fmt.Errorf("max_bytes 不能为负数")
 	}
 	for name, cs := range s.Cameras {
+		if _, err := cs.compilePlan(); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
 		if !recordingNameRe.MatchString(name) {
 			return fmt.Errorf("摄像头名不合法：%q", name)
 		}
@@ -264,6 +269,15 @@ func loadRecordingSettings(path string) (recordingSettings, error) {
 			log.Printf("[recording] 配置文件损坏，已备份到 %s 并使用默认配置", backup)
 		}
 		return defaultRecordingSettings(), nil
+	}
+	// A malformed per-camera plan must not reset global storage limits or
+	// implicitly enable all-day capture. Keep other cameras operational.
+	for name, cs := range s.Cameras {
+		if _, err := cs.compilePlan(); err != nil {
+			log.Printf("[recording] invalid plan for %q, recording disabled: %v", name, err)
+			cs.Enabled, cs.Mode, cs.Periods = false, "", nil
+			s.Cameras[name] = cs
+		}
 	}
 	s.normalize()
 	if err := s.validate(); err != nil {

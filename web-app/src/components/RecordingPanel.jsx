@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Switch } from '@heroui/react';
+import RecordingSchedule from './RecordingSchedule.jsx';
+import { blocksRecordingStart, dropSavedDrafts, mergeIntent, coherentSnapshot, rejectsWrite, remainingIntent } from '../lib/recordingDrafts.js';
 import { useApp } from '../state/AppContext.jsx';
 import { formatBytes } from '../lib/storage.js';
 import { recordingPatch } from '../lib/recordingPatch.js';
@@ -42,74 +44,144 @@ function lastSeg(p) {
   return String(p || '').split(/[\\/]/).filter(Boolean).pop() || p || '';
 }
 
-export default function RecordingPanel({ support, onOpenFiles }) {
+// A remounted panel must wait for an earlier save to the same gateway.
+const pendingWrites = new Map();
+// Survive settings tab changes. A failed PUT response is not a negative acknowledgement.
+const unsettled = new Map();
+const drafts = new Map();
+
+export default function RecordingPanel(props) {
+  const { support } = props;
+  const key = `${support?.base || ''}|${support?.desktop ? 'd' : 'g'}`;
+  return <RecordingSession key={key} {...props} />;
+}
+
+function RecordingSession({ support, onOpenFiles }) {
   const { toast, state } = useApp();
-  // 网关返回的摄像头名是流名（cam_<did>），界面统一展示米家设备中文名
-  const displayName = (stream) => state?.meta?.[stream]?.name || stream;
-  // support 是父组件每次渲染新建的对象，不能直接进 effect 依赖，否则面板会被反复重建/重复请求
-  const supportRef = useRef(support);
-  supportRef.current = support;
-  const supportKey = `${support?.base || ''}|${support?.desktop ? 'd' : 'g'}`;
   const [status, setStatus] = useState(null);
   const [settings, setSettings] = useState(null);
+  const base = support.base;
+  const [plans, setPlans] = useState(() => drafts.get(base) || {});
+  useEffect(() => {
+    if (Object.values(plans).some(Boolean)) drafts.set(base, plans);
+    else drafts.delete(base);
+  }, [base, plans]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const statusRef = useRef(null);
-  statusRef.current = status;
-  const metaRef = useRef({});
-  metaRef.current = state?.meta || {};
+  const [unconfirmed, setUnconfirmed] = useState(() => unsettled.has(base));
+  const generation = useRef(0);
+  const writing = useRef(false);
+  const mounted = useRef(false);
 
-  const reload = useCallback(async (quiet = false) => {
+  // A read belongs to one endpoint and one generation. Never merge half a snapshot.
+  const reload = useCallback(async (quiet = false, written = null) => {
+    const id = ++generation.current;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
     try {
+      await pendingWrites.get(base)?.catch(() => {});
+      if (id !== generation.current) return false;
+      const intent = unsettled.get(base);
+      setUnconfirmed(!!intent);
       const [st, se] = await Promise.all([
-        fetchRecordingStatus(supportRef.current),
-        fetchRecordingSettings(supportRef.current),
+        fetchRecordingStatus({ base }, controller.signal),
+        fetchRecordingSettings({ base }, controller.signal),
       ]);
+      if (id !== generation.current || intent !== unsettled.get(base)) return false;
+      if (intent && !coherentSnapshot(st, se)) {
+        if (!quiet) setError('两项读取结果不一致，请重新读取。');
+        return false;
+      }
+      // Show the actual configuration even if a requested change never reached the gateway.
+      const pending = intent && remainingIntent(intent, st, se);
+      if (pending) unsettled.set(base, pending);
+      else unsettled.delete(base);
       setStatus(st);
       setSettings(se);
+      setUnconfirmed(!!pending);
       setError('');
+      return !pending || !!written && !remainingIntent(mergeIntent(null, written, false), st, se);
     } catch (e) {
-      if (!quiet) setError(e?.message || '读取录像状态失败');
+      if (id === generation.current && !quiet) setError(e?.message || '读取录像状态失败');
+      return false;
+    } finally {
+      clearTimeout(timer);
     }
-  }, [supportKey]);
+  }, [base]);
 
   useEffect(() => {
-    let off = false;
-    const load = async (quiet = false) => {
-      try {
-        const [st, se] = await Promise.all([
-          fetchRecordingStatus(supportRef.current),
-          fetchRecordingSettings(supportRef.current),
-        ]);
-        if (off) return;
-        setStatus(st);
-        setSettings(se);
-        setError('');
-      } catch (e) {
-        if (!off && !quiet) setError(e?.message || '读取录像状态失败');
-      }
-    };
-    load();
+    mounted.current = true;
+    reload();
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') load(true);
+      if (!writing.current && document.visibilityState === 'visible') reload(true);
     }, 15000);
-    return () => { off = true; clearInterval(timer); };
-  }, [supportKey]);
+    return () => {
+      mounted.current = false;
+      ++generation.current;
+      clearInterval(timer);
+    };
+  }, [reload]);
 
+  const draftBlocksStart = !settings?.enabled && blocksRecordingStart(plans, settings?.cameras, status?.cameras);
   const apply = useCallback(async (patch) => {
-    if (busy) return;
+    if (!mounted.current || writing.current || busy || pendingWrites.has(base)) return false;
+    const blocked = unconfirmed || unsettled.has(base);
+    if (patch.enabled && (blocked || draftBlocksStart)) return false;
+    if (Object.entries(patch.cameras || {}).some(([name, c]) =>
+      c.enabled && (blocked || plans[name]))) return false;
+    writing.current = true;
+    ++generation.current;
     setBusy(true);
+    let body = patch;
+    let dispatched = false;
     try {
-      const body = recordingPatch(patch, metaRef.current, statusRef.current?.audio_supported === true);
-      await saveRecordingSettings(supportRef.current, body);
-      toast('已保存');
-      await reload(true);
+      body = recordingPatch(patch, state?.meta, status?.audio_supported === true || !!status?.timezone);
+      dispatched = true;
+      const remember = unknown => unsettled.set(base, mergeIntent(unsettled.get(base), body, unknown));
+      const request = saveRecordingSettings({ base }, body).then(() => remember(false), e => {
+        // The gateway validates an explicit directory before saving any fields.
+        if (!rejectsWrite(e, body)) remember(true);
+        throw e;
+      });
+      pendingWrites.set(base, request);
+      try {
+        await request;
+      } finally {
+        pendingWrites.delete(base);
+      }
+      // A saved plan settles its draft even if the panel unmounted mid-request;
+      // only the plan fields are settled here, never an unrelated camera edit.
+      const stored = dropSavedDrafts(drafts.get(base), body.cameras);
+      if (stored !== drafts.get(base)) {
+        if (Object.values(stored).some(Boolean)) drafts.set(base, stored);
+        else drafts.delete(base);
+      }
+      if (mounted.current) setPlans(prev => dropSavedDrafts(prev, body.cameras));
+      if (!mounted.current) return false;
+      // A successful PUT confirms the switches, not the runtime state.
+      if (settings && 'enabled' in body) setSettings(prev => ({ ...prev, enabled: body.enabled }));
+      if (status && body.cameras) {
+        setStatus(prev => ({ ...prev, cameras: prev.cameras.map(c =>
+          typeof body.cameras[c.name]?.enabled === 'boolean'
+            ? { ...c, enabled: body.cameras[c.name].enabled } : c) }));
+      }
+      const confirmed = await reload(true, body);
+      if (!mounted.current) return false;
+      setUnconfirmed(unsettled.has(base));
+      if (confirmed) toast(unsettled.has(base) ? '本次修改已确认，其他设置仍待核实' : '已保存');
+      return confirmed;
     } catch (e) {
-      toast(e?.message || '保存失败', true);
+      if (mounted.current) {
+        setUnconfirmed(unsettled.has(base));
+        // Unsupported local edits never reach the gateway; report their real reason.
+        toast(!dispatched ? (e?.message || '设置无效') : rejectsWrite(e, body) ? e.message : '设置结果尚未确认', true);
+      }
+      return false;
     } finally {
-      setBusy(false);
+      writing.current = false;
+      if (mounted.current) setBusy(false);
     }
-  }, [busy, reload, toast]);
+  }, [base, busy, draftBlocksStart, plans, reload, settings, state?.meta, status, toast, unconfirmed]);
 
   const pickDesktopDir = useCallback(async () => {
     const api = window.imiDesktopRecording;
@@ -122,11 +194,28 @@ export default function RecordingPanel({ support, onOpenFiles }) {
     }
   }, [apply, toast]);
 
+  const intent = unsettled.get(base);
+  // Emergency stop controls: keep them available while anything may be recording
+  // or a switch/plan change could start recording; hide them when everything is
+  // off and only inert fields (retention, capacity...) are unconfirmed.
+  const recordingActive = !!(settings?.enabled || status?.enabled || status?.cameras?.some(c => c.enabled));
+  const stopCameras = Object.entries(intent?.cameras || {})
+    .filter(([, c]) => c && (recordingActive || 'enabled' in c || c.mode)).map(([name]) => name);
+  const canStopMaster = !!intent && (recordingActive || 'enabled' in intent || stopCameras.length > 0);
+  const stopControls = unconfirmed && intent && <>
+    {canStopMaster && <Button size="sm" isDisabled={busy}
+      onPress={() => apply({ enabled: false })}>明确关闭总开关</Button>}
+    {stopCameras.map(name => <Button key={name} size="sm" isDisabled={busy}
+      onPress={() => apply({ cameras: { [name]: { enabled: false } } })}>
+      明确关闭 {state?.meta?.[name]?.name || name}
+    </Button>)}
+  </>;
   if (error && !status) {
     return (
       <div className="rec-panel">
         <p className="rec-error">{error}</p>
-        <Button size="sm" variant="outline" onPress={() => reload()}>重试</Button>
+        {stopControls}
+        <Button size="sm" variant="outline" isDisabled={busy} onPress={() => reload()}>{unconfirmed ? '重试读取' : '重试'}</Button>
       </div>
     );
   }
@@ -147,8 +236,20 @@ export default function RecordingPanel({ support, onOpenFiles }) {
       <section className="set-sec">
         <label className="set-label">状态</label>
         <div className="rec-status">
-          <b className={status.enabled && status.dir_writable && !status.disk_low ? 'rec-ok' : ''}>{recordingStateText(status)}</b>
+          <b className={!unconfirmed && status.enabled && status.dir_writable && !status.disk_low ? 'rec-ok' : ''}>
+            {unconfirmed && (intent?.enabled !== undefined || s.enabled) ? '录像状态待确认' : recordingStateText(status)}
+          </b>
           {error && <span className="rec-error">{error}</span>}
+          {unconfirmed && <div role="status" className="rec-error">
+            {intent?.unknown ? '设置结果尚未确认，可能已生效。' : '设置已写入，状态尚未确认。'}请重新读取或更正后保存：
+            {['dir', 'retention_days', 'max_bytes', 'segment_secs', 'enabled'].filter(k => k in (intent || {})).map(k =>
+              ({ dir: '目录', retention_days: '保留时间', max_bytes: '容量', segment_secs: '分片', enabled: '总开关' })[k]).join('、')}
+            {Object.entries(intent?.cameras || {}).map(([name, c]) => <span key={name}>
+              {state?.meta?.[name]?.name || name}：{['enabled' in c && '录像', 'audio' in c && '录音', c.mode && '计划'].filter(Boolean).join('、')}
+            </span>)}
+            {stopControls}
+            <Button size="sm" variant="outline" isDisabled={busy} onPress={() => reload()}>重试读取</Button>
+          </div>}
           {status.ffmpeg_version && <span className="rec-meta">{status.ffmpeg_version}</span>}
           {status.ffmpeg_error && <span className="rec-error">{status.ffmpeg_error}</span>}
           <span className="rec-meta">
@@ -162,13 +263,19 @@ export default function RecordingPanel({ support, onOpenFiles }) {
       <section className="set-sec">
         <div className="settings-row">
           <span>启用连续录像</span>
-          <Toggle label="启用连续录像" checked={s.enabled} disabled={busy || noDir}
+          <Toggle label="启用连续录像" checked={s.enabled} disabled={busy || noDir || draftBlocksStart || (!s.enabled && unconfirmed)}
             onChange={(v) => apply({ enabled: !!v })} />
         </div>
+        {noDir && s.enabled && (
+          <Button size="sm" variant="outline" isDisabled={busy} onPress={() => apply({ enabled: false })}>
+            关闭连续录像
+          </Button>
+        )}
+        {draftBlocksStart && <p role="status" className="rec-error">请先保存或取消已启用摄像头的录像计划修改。</p>}
         <p className="set-hint">
           {noDir
             ? '还没有可用的共享文件夹，请先在飞牛应用中心为 IMI-LAN 授权共享文件夹（见下方「保存位置」）。'
-            : '开启后，选中的摄像头会持续分段录制并保存到所选目录；关闭后立即停止。'}
+            : '总开关关闭时，所有摄像头暂停录像，计划保留。'}
         </p>
       </section>
 
@@ -236,26 +343,50 @@ export default function RecordingPanel({ support, onOpenFiles }) {
         {(!status.cameras || status.cameras.length === 0) ? (
           <p className="set-hint">还没有检测到可录制的摄像头流。</p>
         ) : (
-          <div className="settings-list">
-            {status.cameras.map((c) => (
-              <div key={c.name}>
-              <div className="settings-row rec-cam-row">
-                <div className="rec-cam-info">
-                  <b title={c.name}>{displayName(c.name)}</b>
-                  <span className="rec-meta">{c.state === 'recording' ? '录制中' : c.last_error || (c.enabled ? '等待中' : '未启用')}</span>
-                </div>
-                <Toggle label={`录制 ${displayName(c.name)}`} checked={c.enabled} disabled={busy}
-                  onChange={(v) => apply({ cameras: { [c.name]: { enabled: !!v, label: displayName(c.name) } } })} />
-              </div>
-              {status.audio_supported && (
-                <div className="settings-row">
-                  <span>{c.audio_warning || ({ recording: '正常录音', video_only: '仅视频降级', pending: '音轨待确认', off: '录音关闭', idle: '未录制' }[c.audio_state] || '录制声音')}</span>
-                  <Toggle label="录制声音" checked={s.cameras?.[c.name]?.audio} disabled={busy}
-                    onChange={(v) => apply({ cameras: { [c.name]: { audio: !!v } } })} />
-                </div>
-              )}
-              </div>
-            ))}
+          <div className="rec-cameras">
+            {status.timezone && <span className="rec-meta">NAS 时区 · {status.timezone}</span>}
+            {status.cameras.map((c) => {
+              const cfg = s.cameras?.[c.name] || {};
+              const title = state?.meta?.[c.name]?.name || c.label || c.name;
+              const save = (patch) => apply({ cameras: { [c.name]: patch } });
+              const audio = { recording: '正常录音', video_only: '仅视频降级', pending: '音轨待确认', off: '录音关闭', idle: '未录制' };
+              const audioText = cfg.audio ? (audio[c.audio_state] || audio.pending) : audio.off;
+              const actual = { recording: '录制中', scheduled: '等待时段', backoff: '重连中', error: '录像异常',
+                idle: '等待视频流', disabled: c.enabled ? '总开关已关' : '未启用' }[c.state] || '等待中';
+              return (
+                <details className="rec-camera" key={c.name}>
+                  <summary>
+                    <div className="rec-cam-info">
+                      <b>{title}</b>
+                      <span className="rec-meta">{cfg.mode === 'scheduled' ? '定时' : '全天'} · {audioText}
+                        {c.next_change && ` · ${c.next_change.slice(5, 16).replace('T', ' ')} ${c.in_schedule ? '停录' : '开录'}`}
+                      </span>
+                    </div>
+                    <span className={!unconfirmed && c.state === 'recording' ? 'rec-ok' : 'rec-meta'}>
+                      {intent?.cameras[c.name]?.enabled !== undefined ? '待确认' : actual}
+                    </span>
+                  </summary>
+                  <div className="rec-body">
+                    <div className="settings-row">
+                      <span>启用录像</span>
+                      <Toggle label={`录制 ${title}`} checked={c.enabled} disabled={busy || (!c.enabled && (unconfirmed || !!plans[c.name]))}
+                        onChange={(v) => save({ enabled: !!v, label: title })} />
+                    </div>
+                    {c.last_error && <span className="rec-error">{c.last_error}</span>}
+                    {status.audio_supported && <>
+                      <div className="settings-row">
+                        <span>录制声音</span>
+                        <Toggle label="录制声音" checked={cfg.audio} disabled={busy}
+                          onChange={(v) => save({ audio: !!v })} />
+                      </div>
+                      {c.audio_warning && <span className="rec-error">{c.audio_warning}</span>}
+                    </>}
+                    {status.timezone && <RecordingSchedule setting={cfg} busy={busy} save={save}
+                      draft={plans[c.name]} setDraft={(value) => setPlans((prev) => ({ ...prev, [c.name]: value }))} />}
+                  </div>
+                </details>
+              );
+            })}
           </div>
         )}
       </section>
