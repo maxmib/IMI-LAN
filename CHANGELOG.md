@@ -9,6 +9,17 @@
   后续提交 `329db0d` 已修正 manifest 并加入 tag 与版本一致性防线，但已发布 tag 未移动。此后的版本统一由 `scripts/check-versions.py` 在 `release.yml` 的 Preflight 里校验。
 - **v1.0.0 / v1.0.1**：同期的 `desktop/package.json` / `package-lock.json` 与 `fpk/manifest` 存在漏改（见版本历史审查记录）。
 
+## v2.2.6 — 2026-12-27
+
+- 新增飞牛连续录像按摄像头每周计划（感谢 @huangkun0101-pixel 的贡献，PR #41，经 PR #42 合并完善）：
+  - 「设置 → 录像」展开摄像头后可选择全天或定时录像；定时支持多时段（最多 32 段）、每周选择生效日，跨午夜时段归开始日（含起不含终）。
+  - 网关按 NAS 本地时区判断时段，启动、保存配置、重连及分钟边界都会重新判断；相邻时段合并、重叠拒绝，旧配置默认全天、无需迁移；配置损坏时该路独立降级为未启用，不影响其它摄像头与存储策略。
+  - 时间选择改为点击弹层：时 00–23、分 5 分钟一档（历史非整档分钟保留原值），列表隐藏滚动条并支持滚轮/触控滚动。
+  - 录像关闭时也可先编辑计划再保存，未保存的计划会在可能误开录时阻止开启；保存失败支持重试或取消。
+- 设置界面改版：单栏页签改为双栏六分类（显示与画面 / 录像 / 播放与连接 / 云台 / 账号与安全 / 关于与更新），原有全部设置项与行为保留；桌面卡片分组、移动端顶部分类胶囊、横屏/低高度视口自适应；TV 模式放大交互目标并修复方向键在开关上的可达性。
+- 修复：旧版 Android WebView（缺 AbortSignal.timeout）保存录像设置直接失败；401/403 等确定性拒绝被误报为「设置结果尚未确认」并阻塞开关；切换标签卸载面板后计划草稿残留阻塞总开关；本地校验错误被误报为结果未确认。
+- 验证/构建：新增 npm run verify:reconcile（recording-reconcile.mjs 28 场景 × 2 视口，支持 VERIFY_RECONCILE_PORT）；清理重复 CSS；版本号提升到 2.2.6（desktop/package.json、desktop/package-lock.json、fpk/manifest、web-app/package.json、web-app/package-lock.json、fnpack.json），重建 web/ 产物并更新落地页下载链接。
+
 ## v2.2.5 — 2026-12-26
 
 - 新增飞牛连续录像按摄像头录音（感谢 @huangkun0101-pixel 的贡献，PR #35）：
