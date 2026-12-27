@@ -40,12 +40,13 @@ function simulate() {
   };
   window.card = i => document.querySelectorAll('details.rec-camera')[i];
   window.btn = (root, label) => [...root.querySelectorAll('button')].find(x => x.textContent.trim() === label);
-  window.clockSeg = (root, field, type) =>
-    root.querySelectorAll('[data-slot=time-field]')[field].querySelector('[data-type=' + type + ']');
-  window.typeSeg = (el, value) => {
-    el.focus();
-    el.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: value }));
+  window.openTime = (root, field) => root.querySelectorAll('.rec-time-btn')[field].click();
+  window.clockCol = i => {
+    const cols = document.querySelectorAll('.rec-clock-col');
+    return cols[cols.length - 2 + i];
   };
+  window.pickTime = (col, value) =>
+    [...clockCol(col).querySelectorAll('button')].find(b => b.textContent.trim() === value).click();
   window.master = () => document.querySelector('[aria-label="启用连续录像"]');
   window.toggle = i => card(i).querySelector('[role=switch]');
   window.tab = text => [...document.querySelectorAll('[role=tab]')].find(x => x.textContent.trim() === text);
@@ -74,8 +75,10 @@ async function scenario(width, errors) {
     await wait("btn(document,'重试读取') && toggle(0).checked");
     const edit = async i => {
       await act("btn(card(" + i + "),'定时录像').click()");
-      await act("typeSeg(clockSeg(card(" + i + "),1,'hour'),'22')");
-      await act("typeSeg(clockSeg(card(" + i + "),1,'minute'),'00')");
+      await act("openTime(card(" + i + "),1)");
+      await wait("clockCol(1) && clockCol(1).querySelectorAll('button').length===60");
+      await act("pickTime(0,'22')");
+      await act("pickTime(1,'00')");
     };
     await edit(0);
     await act('master().click()');
