@@ -177,41 +177,75 @@ export function AddCameraModal({ onClose, onDone, initialStep = 'login', initial
         throw new Error('引擎未恢复');
       }
       if (!mountedRef.current || seq !== seqRef.current) return;
-      let uid = preferredUser || '';
-      if (!uid) {
-        const usersRes = await fetch('/api/xiaomi', { cache: 'no-store' });
-        const users = usersRes.ok ? await usersRes.json().catch(() => []) : [];
-        const prev = (() => { try { return localStorage.getItem('imi.user') || ''; } catch { return ''; } })();
-        if (Array.isArray(users)) uid = users.find((u) => u !== prev) || users[0] || '';
-      }
-      if (!mountedRef.current || seq !== seqRef.current) return;
-      uid = uid || (() => { try { return localStorage.getItem('imi.user') || ''; } catch { return ''; } })();
-      if (!uid) throw new Error('没有读到账号信息');
-      rememberUser(uid);
 
-      // 引擎刚重启时 /api/xiaomi 可能短暂 500/502/503（旧实例还没有新凭据）。
-      // 有限重试并重新确认引擎在线，消除首次登录偶发「读取设备失败：HTTP 500」。
-      let res, data;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        res = await fetch(`/api/xiaomi?id=${encodeURIComponent(uid)}&region=${encodeURIComponent(activeRegion)}`, { cache: 'no-store', signal: timeoutSignal(20000) });
-        if (!mountedRef.current || seq !== seqRef.current) return;
-        if (res.status === 404) throw new Error('该区域下没有可用摄像头');
-        if (res.ok) {
-          data = await res.json().catch(() => null);
-          break;
+      // 首次扫码登录后引擎刚重启、新凭据刚写入，/api/xiaomi 可能短暂返回
+      // 500/502/503、404（设备列表为空）或网络异常。此时直接报「没有摄像头」
+      // 会误伤首次登录；持续重试几秒，等引擎与新会话稳定后再下结论。
+      const RETRY_DELAYS = [0, 1500, 2000, 3000, 3000];
+      let uid = preferredUser || '';
+      let rows = [];
+      let loadError = null;
+      let loaded = false;
+      for (let attempt = 0; attempt < RETRY_DELAYS.length; attempt += 1) {
+        if (attempt > 0) {
+          if (!mountedRef.current || seq !== seqRef.current) return;
+          setPickStatus(`登录成功，正在读取设备…（第 ${attempt + 1} 次重试）`);
+          await sleep(RETRY_DELAYS[attempt]);
+          if (!mountedRef.current || seq !== seqRef.current) return;
         }
-        const transient = res.status === 500 || res.status === 502 || res.status === 503;
-        if (!transient || attempt === 2) throw new Error(`HTTP ${res.status}`);
-        await sleep(1000);
-        if (!(await waitEngine(seq))) throw new Error('引擎未恢复');
+        try {
+          if (!uid) {
+            const usersRes = await fetch('/api/xiaomi', { cache: 'no-store' });
+            const users = usersRes.ok ? await usersRes.json().catch(() => []) : [];
+            const prev = (() => { try { return localStorage.getItem('imi.user') || ''; } catch { return ''; } })();
+            if (Array.isArray(users)) uid = users.find((u) => u !== prev) || users[0] || '';
+            if (!mountedRef.current || seq !== seqRef.current) return;
+            uid = uid || (() => { try { return localStorage.getItem('imi.user') || ''; } catch { return ''; } })();
+            if (!uid) throw new Error('没有读到账号信息');
+          }
+          rememberUser(uid);
+
+          const res = await fetch(`/api/xiaomi?id=${encodeURIComponent(uid)}&region=${encodeURIComponent(activeRegion)}`, { cache: 'no-store', signal: timeoutSignal(20000) });
+          if (!mountedRef.current || seq !== seqRef.current) return;
+          // 404 在引擎侧表示设备列表为空（ResponseSources: no sources），
+          // 首次登录期间多为引擎/云端会话尚未稳定的瞬态结果，同样重试。
+          if (res.status === 404) {
+            loadError = new Error('该区域下没有可用摄像头');
+            continue;
+          }
+          if (!res.ok) {
+            const err = new Error(`HTTP ${res.status}`);
+            const transient = res.status === 500 || res.status === 502 || res.status === 503;
+            if (!transient) { err.fatal = true; throw err; }
+            loadError = err;
+            continue;
+          }
+          const data = await res.json().catch(() => null);
+          if (!mountedRef.current || seq !== seqRef.current) return;
+          const sources = Array.isArray(data?.sources) ? data.sources : [];
+          if (!sources.length) {
+            loadError = new Error('该区域下没有可用摄像头');
+            continue;
+          }
+          const curState = stateRef.current;
+          rows = prepareDeviceRows(sources, {
+            hideBattery: curState.settings.hideBattery !== false,
+            meta: curState.meta,
+            streams: curState.streams,
+          });
+          loadError = null;
+          loaded = true;
+          break;
+        } catch (e) {
+          if (e?.fatal) throw e;
+          loadError = e;
+        }
       }
       if (!mountedRef.current || seq !== seqRef.current) return;
-      const curState = stateRef.current;
-      const rows = prepareDeviceRows(data?.sources, {
-        hideBattery: curState.settings.hideBattery !== false,
-        meta: curState.meta,
-        streams: curState.streams,
-      });
+      if (!loaded) {
+        if (loadError) throw loadError;
+        rows = [];
+      }
 
       if (rows.length > 0 && rows.every((row) => row.added)) {
         toast('没有可添加的新设备');

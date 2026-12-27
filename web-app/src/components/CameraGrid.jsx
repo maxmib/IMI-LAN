@@ -31,8 +31,8 @@ export default function CameraGrid({ cameras, layout, wall = false, onOpen, onOp
   const [hostSize, setHostSize] = useState({ w: 0, h: 0 });
   const cols = wall ? autoColumns(cameras.length, hostSize.w, hostSize.h) : spec.cols;
   const rows = wall ? Math.ceil(cameras.length / Math.max(1, cols)) : gridRows(spec, cameras.length);
-  const box = state.settings.box || '16:9';
-  const fit = (state.settings.display || 'fill') === 'fit' && box !== 'auto';
+  const box = state.settings.box || 'auto';
+  const fit = (state.settings.display || 'fit') === 'fit' && box !== 'auto';
   const ar = box === '4:3' ? 4 / 3 : 16 / 9;
   const hostRef = useRef(null);
   const [fitW, setFitW] = useState(0);

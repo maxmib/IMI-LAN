@@ -71,6 +71,7 @@ const state = {
   dual: false, // append the dual-lens fixture to /api/xiaomi sources
   user: true, // false: GET /api/xiaomi without id returns [] (reaches the login step)
   xiaomiFails: 0, // next N id-based /api/xiaomi GETs answer 500 (engine restart window)
+  xiaomiEmpty: 0, // next N id-based /api/xiaomi GETs answer 404 no sources (fresh login window)
   log: [],
 };
 let logSeq = 0;
@@ -88,6 +89,7 @@ function reset() {
   state.dual = false;
   state.user = true;
   state.xiaomiFails = 0;
+  state.xiaomiEmpty = 0;
   state.log = [];
   logSeq = 0;
   dualModel = 'hlmax';
@@ -208,6 +210,7 @@ function startWeb() {
         }
         if (p === '/__mock/streams/clear') { state.streams = {}; return send(res, 200, 'application/json', '{"ok":true}'); }
         if (p === '/__mock/xiaomi-fail') { state.xiaomiFails = Number(url.searchParams.get('n') || 0); return send(res, 200, 'application/json', '{"ok":true}'); }
+        if (p === '/__mock/xiaomi-empty') { state.xiaomiEmpty = Number(url.searchParams.get('n') || 0); return send(res, 200, 'application/json', '{"ok":true}'); }
         if (p === '/__mock/log') return send(res, 200, 'application/json', JSON.stringify(state.log));
         if (p === '/__mock/clear') { state.log = []; return send(res, 200, 'application/json', '{"ok":true}'); }
         return send(res, 404, 'application/json', '{"ok":false}');
@@ -385,6 +388,10 @@ function startWeb() {
           if (state.xiaomiFails > 0) {
             state.xiaomiFails -= 1;
             return send(res, 500, 'text/plain', 'engine restarting');
+          }
+          if (state.xiaomiEmpty > 0) {
+            state.xiaomiEmpty -= 1;
+            return send(res, 404, 'text/plain', 'no sources');
           }
           const sources = state.dual ? [...SOURCES, dualSource()] : SOURCES;
           return send(res, 200, 'application/json', JSON.stringify({ sources }));

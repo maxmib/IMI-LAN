@@ -211,8 +211,8 @@ export default function SettingsDrawer({ onClose, onSort, onReimport, onClear, o
 
   // Merge display (fill/fit) + box (auto/16:9/4:3) into a single 4-way choice
   // while keeping the existing storage fields intact.
-  const box = s.box || '16:9';
-  const fillMode = (s.display || 'fill') === 'fill'
+  const box = s.box || 'auto';
+  const fillMode = (s.display || 'fit') === 'fill'
     ? 'fill'
     : (box === 'auto' ? 'fit-auto' : box === '4:3' ? 'fit-4:3' : 'fit-16:9');
   const setFillMode = (v) => {

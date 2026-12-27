@@ -112,6 +112,7 @@ async function seed(overrides = {}) {
     // rewrites the seeded settings on the first load of a fresh profile, so the
     // first scenario would silently run with the defaults instead of its seed.
     localStorage.setItem('imi.defaultsV2', '1');
+    localStorage.setItem('imi.defaultsV3', '1');
     localStorage.setItem('imi.memV1', '1');
     for (const k of ['imi.meta','imi.rooms','imi.roomsAt','imi.muted','imi.paused','imi.user','imi.region']) localStorage.removeItem(k);
   })()`);
@@ -380,6 +381,30 @@ async function s_add_camera_retry() {
   record('瞬态 500 共请求 3 次', gets.length === 3, JSON.stringify(gets.map((g) => g.query)));
   const toastText = await js(`document.querySelector('.toast-host')?.textContent || ''`);
   record('不提示读取设备失败', !/读取设备失败/.test(toastText), toastText);
+}
+
+async function s_add_camera_empty_retry() {
+  await resetMock(true);
+  await api('/__mock/streams/clear');
+  await seed();
+  await api('/__mock/user?enabled=0');
+  // First-login window: /api/xiaomi briefly answers 404 (no sources) before
+  // the cloud device list is readable. Must retry instead of showing "没有摄像头".
+  await api('/__mock/xiaomi-empty?n=2');
+  await clickText('button', '添加摄像头');
+  await session.waitFor(`!!document.querySelector('.login-card')`);
+  await clickText('.login-card .set-tabs button', '账号密码');
+  await sleep(300);
+  await setInput('.pass-pane input', 0, 'verify-user');
+  await setInput('.pass-pane input', 1, 'verify-pass');
+  const seq = await maxSeq();
+  await clickText('.pass-pane button', '登录');
+  const picker = await session.waitFor(`!!document.querySelector('.device-list .device')`, 14000);
+  const gets = (await logSince(seq)).filter((e) => e.method === 'GET' && e.path === '/api/xiaomi' && /id=/.test(e.query));
+  const devices = await js(`document.querySelectorAll('.device-list .device').length`);
+  record('404 空设备列表重试后进入设备选择', picker === true && devices === 2, `gets=${gets.length} devices=${devices}`);
+  record('重试期间不报没有摄像头', !/没有可用摄像头|没有摄像头/.test(await js(`document.querySelector('.login-card')?.textContent || ''`)));
+  record('404 空设备列表共请求 3 次', gets.length === 3, JSON.stringify(gets.map((g) => g.query)));
 }
 
 async function s_dual_lens() {
@@ -806,6 +831,11 @@ async function s_room_subs() {
 
 async function s_aspect() {
   await resetMock(true);
+  await seed();
+  await openSettings();
+  const defaultFill = await js(`document.querySelector('[role="group"][aria-label="画面填充"] button.on')?.textContent?.trim() || ''`);
+  record('默认画面填充为完整', defaultFill === '完整', `mode=${defaultFill}`);
+  await closeDialog();
   await seed({ display: 'fit', box: '16:9' });
   const fitClass = await js(`document.querySelector('.camera-grid')?.className.includes('fit')`);
   const ratio = await js(`(() => {
@@ -1573,6 +1603,7 @@ const scenarios = [
   ['sort', s_sort],
   ['add camera', s_add_camera],
   ['add camera retry', s_add_camera_retry],
+  ['add camera empty retry', s_add_camera_empty_retry],
   ['dual lens', s_dual_lens],
   ['dual lens guard', s_dual_lens_guard],
   ['dual lens c500ch', s_dual_lens_c500ch],
