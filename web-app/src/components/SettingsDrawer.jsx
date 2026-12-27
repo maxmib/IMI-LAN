@@ -275,7 +275,7 @@ export default function SettingsDrawer({ onClose, onSort, onReimport, onClear, o
           <div className="mobile-tabs" role="tablist" aria-label="设置分类">
             {tabs.map((t) => (
               <button key={t.key} type="button" role="tab" aria-selected={activeKey === t.key}
-                className={`mtab${activeKey === t.key ? ' on' : ''}`} onClick={() => setTab(t.key)}>
+                data-pane={t.key} className={`mtab${activeKey === t.key ? ' on' : ''}`} onClick={() => setTab(t.key)}>
                 {t.label}
               </button>
             ))}

@@ -117,3 +117,10 @@ body.is-tv .rec-download { min-height: 44px; }
 .rec-panel .set-sec > .settings-row:first-child { border-top: 0; }
 .rec-panel .set-sec > .set-hint { margin: 8px 0 6px; }
 .rec-panel .rec-cameras { padding-top: 10px; }
+
+@media (max-width: 760px) {
+  .rec-panel .settings-row { flex-wrap: wrap; gap: 8px; }
+  .rec-panel .settings-row > span:first-child { flex: 1 1 auto; min-width: 80px; white-space: nowrap; }
+  .rec-panel .settings-row .seg { max-width: 100%; overflow-x: auto; }
+  .rec-panel .rec-dir-desktop { flex-wrap: wrap; }
+}
