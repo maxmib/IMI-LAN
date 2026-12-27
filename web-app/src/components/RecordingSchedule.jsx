@@ -1,8 +1,33 @@
 import React from 'react';
-import { Button } from '@heroui/react';
+import { Button, TimeField } from '@heroui/react';
+import { Time } from '@internationalized/date';
 
 const days = [...'一二三四五六日'];
 const initial = () => ({ start: '08:00', end: '18:00', days: [1, 2, 3, 4, 5, 6, 7] });
+
+// "HH:MM" strings stay the wire/draft format; TimeField works with Time values.
+const toTime = (value) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(value || ''));
+  if (!m) return null;
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  return hour < 24 && minute < 60 ? new Time(hour, minute) : null;
+};
+const toClock = (time) => time
+  ? `${String(time.hour).padStart(2, '0')}:${String(time.minute).padStart(2, '0')}`
+  : '';
+
+function ClockField({ label, value, disabled, onChange }) {
+  return (
+    <TimeField className="rec-time" granularity="minute" hourCycle={24} shouldForceLeadingZeros
+      aria-label={label} isDisabled={disabled} value={toTime(value)}
+      onChange={(t) => onChange(toClock(t))}>
+      <TimeField.Group>
+        <TimeField.Input>{(segment) => <TimeField.Segment segment={segment} />}</TimeField.Input>
+      </TimeField.Group>
+    </TimeField>
+  );
+}
 
 export default function RecordingSchedule({ setting, save, busy, draft, setDraft }) {
   // Keep unfinished edits across the panel's periodic settings refresh.
@@ -28,11 +53,11 @@ export default function RecordingSchedule({ setting, save, busy, draft, setDraft
         {periods.map((p, i) => (
           <div className="rec-period" key={i}>
             <div className="rec-clock">
-              <input type="time" aria-label={`开始时间 ${i + 1}`} value={p.start}
-                onChange={(e) => update(i, { start: e.target.value })} />
+              <ClockField label={`开始时间 ${i + 1}`} value={p.start} disabled={busy}
+                onChange={(v) => update(i, { start: v })} />
               <span>{p.end && p.end < p.start ? '至次日' : '至'}</span>
-              <input type="time" aria-label={`结束时间 ${i + 1}`} value={p.end}
-                onChange={(e) => update(i, { end: e.target.value })} />
+              <ClockField label={`结束时间 ${i + 1}`} value={p.end} disabled={busy}
+                onChange={(v) => update(i, { end: v })} />
               <button type="button" aria-label={`删除时段 ${i + 1}`} title="删除时段"
                 onClick={() => edit(periods.filter((_, j) => j !== i))}>×</button>
             </div>

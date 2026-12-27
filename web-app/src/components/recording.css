@@ -84,7 +84,11 @@ body.is-tv .rec-download { min-height: 44px; }
 .rec-week, .rec-clock { display: grid; gap: 4px; align-items: center; font-size: 12px; }
 .rec-week { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .rec-clock { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 26px; }
-.rec-clock input, .rec-week button { min-width: 0; width: 100%; min-height: 34px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--foreground); text-align: center; padding: 0; }
+.rec-week button { min-width: 0; width: 100%; min-height: 34px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--foreground); text-align: center; padding: 0; }
+.rec-clock .rec-time { min-width: 0; width: 100%; }
+.rec-clock .rec-time .date-input-group { width: 100%; height: 34px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); box-shadow: none; }
+.rec-clock .rec-time .date-input-group:focus-within { border-color: var(--accent); }
+.rec-clock .rec-time .date-input-group__input { justify-content: center; padding: 0 4px; font-size: 12px; color: var(--foreground); }
 .rec-clock button { font-size: 18px; color: var(--muted); height: 32px; }
 .rec-week button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-soft-fg); border-color: var(--accent); }
 .rec-plan .settings-actions { justify-content: end; }

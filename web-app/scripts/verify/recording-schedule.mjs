@@ -40,6 +40,12 @@ function simulate() {
   };
   window.card = i => document.querySelectorAll('details.rec-camera')[i];
   window.btn = (root, label) => [...root.querySelectorAll('button')].find(x => x.textContent.trim() === label);
+  window.clockSeg = (root, field, type) =>
+    root.querySelectorAll('[data-slot=time-field]')[field].querySelector('[data-type=' + type + ']');
+  window.typeSeg = (el, value) => {
+    el.focus();
+    el.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: value }));
+  };
   window.master = () => document.querySelector('[aria-label="启用连续录像"]');
   window.toggle = i => card(i).querySelector('[role=switch]');
   window.tab = text => [...document.querySelectorAll('[role=tab]')].find(x => x.textContent.trim() === text);
@@ -68,7 +74,8 @@ async function scenario(width, errors) {
     await wait("btn(document,'重试读取') && toggle(0).checked");
     const edit = async i => {
       await act("btn(card(" + i + "),'定时录像').click()");
-      await act("const e=card(" + i + ").querySelectorAll('input[type=time]')[1];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'22:00');e.dispatchEvent(new Event('input',{bubbles:true}))");
+      await act("typeSeg(clockSeg(card(" + i + "),1,'hour'),'22')");
+      await act("typeSeg(clockSeg(card(" + i + "),1,'minute'),'00')");
     };
     await edit(0);
     await act('master().click()');

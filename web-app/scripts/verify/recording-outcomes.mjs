@@ -85,6 +85,12 @@ function install(endpoint) {
   window.toggle = i => card(i).querySelector('[role=switch]');
   window.btn = (text, root = document) => [...root.querySelectorAll('button')].find(b => b.textContent.trim() === text);
   window.tab = text => [...document.querySelectorAll('[role=tab]')].find(b => b.textContent.trim() === text);
+  window.clockSeg = (root, field, type) =>
+    root.querySelectorAll('[data-slot=time-field]')[field].querySelector('[data-type=' + type + ']');
+  window.typeSeg = (el, value) => {
+    el.focus();
+    el.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: value }));
+  };
 }
 
 async function check(width) {
@@ -139,7 +145,8 @@ async function check(width) {
       await unknown(kind, 'toggle(0).click();toggle(0).click()');
       assert(a.enabled);
       await act("btn('定时录像',card(0)).click()");
-      await act("const e=card(0).querySelectorAll('input[type=time]')[1];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'22:00');e.dispatchEvent(new Event('input',{bubbles:true}))");
+      await act("typeSeg(clockSeg(card(0),1,'hour'),'22')");
+      await act("typeSeg(clockSeg(card(0),1,'minute'),'00')");
       await blocked();
       if (process.env.SCHEDULE_SHOTS) await session.screenshot(resolve(process.env.SCHEDULE_SHOTS, 'unknown-' + width + '.png'));
       for (const failed of [['settings', 'status'], ['status'], ['settings']]) {
