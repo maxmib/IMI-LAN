@@ -150,8 +150,22 @@ export async function launch({ port, profileDir, url, width = 1440, height = 900
     },
     async close() {
       try { await send('Browser.close'); } catch { /* noop */ }
-      ws.close();
-      try { child.kill(); } catch { /* noop */ }
+      try { ws.close(); } catch { /* noop */ }
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      // Wait for the process to actually release its CDP port; otherwise the
+      // next launch() in a sequential script can race on the same port and fail
+      // with "no CDP page target" (seen in CI).
+      await new Promise((resolve) => {
+        let done = false;
+        const finish = () => { if (!done) { done = true; clearTimeout(timer); resolve(); } };
+        const timer = setTimeout(() => {
+          try { child.kill('SIGKILL'); } catch { /* noop */ }
+          finish();
+        }, 4000);
+        if (timer.unref) timer.unref();
+        child.once('exit', finish);
+        try { child.kill(); } catch { finish(); }
+      });
     },
   };
   return session;

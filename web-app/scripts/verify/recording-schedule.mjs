@@ -54,9 +54,10 @@ function simulate() {
 
 const mock = await startMock();
 const url = 'http://127.0.0.1:' + mock.webPort;
+let portSeq = 0;
 async function scenario(width, errors) {
   for (const action of ['reset', 'gateway?enabled=1', 'recording?enabled=1']) await fetch(url + '/__mock/' + action);
-  const s = await launch({ port: Number(process.env.VERIFY_SCHEDULE_PORT || 19559),
+  const s = await launch({ port: Number(process.env.VERIFY_SCHEDULE_PORT || 19559) + (portSeq++),
     profileDir: mkdtempSync(resolve(tmpdir(), 'imi-plan-')), url, width, height: 900 });
   try {
     const wait = async expr => assert(await s.waitFor('!!(' + expr + ')', 6000), expr);

@@ -94,6 +94,7 @@ function install(endpoint) {
     [...clockCol(col).querySelectorAll('button')].find(b => b.textContent.trim() === value).click();
 }
 
+let portSeq = 0;
 async function check(width) {
   for (const action of ['reset', 'gateway?enabled=1', 'recording?enabled=1']) await fetch(origin + '/__mock/' + action);
   trace = [];
@@ -103,7 +104,7 @@ async function check(width) {
   const a = { enabled: false, mode: 'all' };
   const b = { enabled: false, mode: 'all' };
   cfg = { enabled: false, segment_secs: 300, retention_days: 7, max_bytes: 0, cameras: { cam_1001: a, cam_1002: b } };
-  const session = await launch({ port: Number(process.env.VERIFY_OUTCOME_PORT || 19563),
+  const session = await launch({ port: Number(process.env.VERIFY_OUTCOME_PORT || 19563) + (portSeq++),
     profileDir: mkdtempSync(resolve(tmpdir(), 'imi-outcomes-')), url: origin, width, height: 900 });
   const wait = async (expr, ms = 5000) => assert(await session.waitFor('!!(' + expr + ')', ms), expr);
   const act = async expr => {

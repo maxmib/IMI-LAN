@@ -109,6 +109,7 @@ function install(base) {
   });
 }
 
+let portSeq = 0;
 async function run(width) {
   for (const action of ['reset', 'gateway?enabled=1', 'recording?enabled=1']) await fetch(origin + '/__mock/' + action);
   const a = { enabled: true, mode: 'all', audio: false };
@@ -117,7 +118,7 @@ async function run(width) {
   requests = [];
   revoked = false;
   fault = delayed = null;
-  const s = await launch({ port: Number(process.env.VERIFY_RECONCILE_PORT || 19565), profileDir: mkdtempSync(resolve(tmpdir(), 'imi-recovery-')), url: origin, width, height: 900 });
+  const s = await launch({ port: Number(process.env.VERIFY_RECONCILE_PORT || 19565) + (portSeq++), profileDir: mkdtempSync(resolve(tmpdir(), 'imi-recovery-')), url: origin, width, height: 900 });
   const wait = async expr => assert(await s.waitFor('!!(' + expr + ')', 6000), expr);
   const act = async expr => {
     assert.equal(await s.eval('(() => { ' + expr + '; return true })()'), true, expr);
