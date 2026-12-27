@@ -1,6 +1,7 @@
 // 录像设置/文件相关的前端逻辑与 API 封装。
 // 桌面端通过 go2rtc 页面地址的 ?recBase=...&recording=1 指向本机侧车网关；
 // fnOS 通过 /__imi/health 的 recording 能力位判断（同源相对路径）。
+import { timeoutSignal } from './utils.js';
 import { gatewayHealthSnapshot } from './api.js';
 
 export function resolveRecordingSupport({ search, health } = {}) {
@@ -128,7 +129,7 @@ export async function fetchRecordingSettings(support, signal) {
 
 export async function saveRecordingSettings(support, patch) {
   const res = await recFetch(support, '/recording/settings', {
-    signal: AbortSignal.timeout(15000),
+    signal: timeoutSignal(15000),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),

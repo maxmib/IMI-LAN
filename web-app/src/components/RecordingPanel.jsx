@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Switch } from '@heroui/react';
 import RecordingSchedule from './RecordingSchedule.jsx';
-import { blocksRecordingStart, mergeIntent, coherentSnapshot, remainingIntent } from '../lib/recordingDrafts.js';
+import { blocksRecordingStart, dropSavedDrafts, mergeIntent, coherentSnapshot, rejectsWrite, remainingIntent } from '../lib/recordingDrafts.js';
 import { useApp } from '../state/AppContext.jsx';
 import { formatBytes } from '../lib/storage.js';
 import { recordingPatch } from '../lib/recordingPatch.js';
@@ -132,12 +132,13 @@ function RecordingSession({ support, onOpenFiles }) {
     writing.current = true;
     ++generation.current;
     setBusy(true);
+    let body = patch;
     try {
-      const body = recordingPatch(patch, state?.meta, status?.audio_supported === true || !!status?.timezone);
+      body = recordingPatch(patch, state?.meta, status?.audio_supported === true || !!status?.timezone);
       const remember = unknown => unsettled.set(base, mergeIntent(unsettled.get(base), body, unknown));
       const request = saveRecordingSettings({ base }, body).then(() => remember(false), e => {
         // The gateway validates an explicit directory before saving any fields.
-        if (e?.status !== 400 && !(e?.status === 409 && e.gatewayError && 'dir' in body)) remember(true);
+        if (!rejectsWrite(e, body)) remember(true);
         throw e;
       });
       pendingWrites.set(base, request);
@@ -146,8 +147,16 @@ function RecordingSession({ support, onOpenFiles }) {
       } finally {
         pendingWrites.delete(base);
       }
+      // A saved plan settles its draft even if the panel unmounted mid-request;
+      // only the plan fields are settled here, never an unrelated camera edit.
+      const stored = dropSavedDrafts(drafts.get(base), body.cameras);
+      if (stored !== drafts.get(base)) {
+        if (Object.values(stored).some(Boolean)) drafts.set(base, stored);
+        else drafts.delete(base);
+      }
+      if (mounted.current) setPlans(prev => dropSavedDrafts(prev, body.cameras));
       if (!mounted.current) return false;
-      // A successful PUT confirms the switches, not the runtime state or the draft.
+      // A successful PUT confirms the switches, not the runtime state.
       if (settings && 'enabled' in body) setSettings(prev => ({ ...prev, enabled: body.enabled }));
       if (status && body.cameras) {
         setStatus(prev => ({ ...prev, cameras: prev.cameras.map(c =>
@@ -162,7 +171,7 @@ function RecordingSession({ support, onOpenFiles }) {
     } catch (e) {
       if (mounted.current) {
         setUnconfirmed(unsettled.has(base));
-        const rejected = e?.status === 400 || (e?.status === 409 && e.gatewayError && 'dir' in patch);
+        const rejected = rejectsWrite(e, body);
         toast(rejected ? e.message : '设置结果尚未确认', true);
       }
       return false;

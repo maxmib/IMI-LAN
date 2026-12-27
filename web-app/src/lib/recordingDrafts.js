@@ -66,3 +66,23 @@ export function remainingIntent(intent, status, settings) {
 export function confirmsIntent(intent, status, settings) {
   return coherentSnapshot(status, settings) && !remainingIntent(intent, status, settings);
 }
+
+// 400/401/403 are rejected before the gateway writes anything; 409 is only a
+// rejection when it targets an explicit directory (see validateSettingsTarget).
+// Everything else (5xx, timeout, dropped connection) may have been applied.
+export function rejectsWrite(err, body) {
+  if (err?.status === 400 || err?.status === 401 || err?.status === 403) return true;
+  return err?.status === 409 && !!err.gatewayError && !!body && 'dir' in body;
+}
+
+// A confirmed camera plan write settles its draft even if the panel unmounts
+// mid-request. Returns the same object when nothing changes.
+export function dropSavedDrafts(plans, cameras = {}) {
+  const names = Object.entries(cameras || {})
+    .filter(([, change]) => change && 'mode' in change)
+    .map(([name]) => name);
+  if (!plans || !names.some((name) => plans[name])) return plans;
+  const next = { ...plans };
+  for (const name of names) delete next[name];
+  return next;
+}
