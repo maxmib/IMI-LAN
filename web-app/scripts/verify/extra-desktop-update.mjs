@@ -118,7 +118,7 @@ try {
     await session.waitFor(`!!document.querySelector('[data-testid="settings-drawer"]')`);
     await js(`(() => {
       const d=document.querySelector('[data-testid="settings-drawer"]');
-      const el=d && [...d.querySelectorAll('[role="tab"]')].find(x=>x.textContent.trim()==='关于');
+      const el=d && [...d.querySelectorAll('[role="tab"]')].find(x=>x.textContent.trim()==='关于与更新');
       if(el) el.click();
     })()`);
     await sleep(600);

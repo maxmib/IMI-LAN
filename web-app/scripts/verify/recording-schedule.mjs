@@ -112,7 +112,7 @@ async function scenario(width, errors) {
     await wait('!master().disabled');
     await act('sim.hold=true;sim.resume=null;master().click()');
     await wait('sim.resume');
-    await act("tab('显示').click()");
+    await act("tab('显示与画面').click()");
     await act("tab('录像').click()");
     await wait('!master()');
     await act('sim.dirs.length=0;sim.hold=false;sim.resume()');

@@ -52,7 +52,7 @@ test('CameraCard / Viewer 调用 pickPlayerMode 时透传 settings.forceMse', ()
   }
 });
 
-test('SettingsDrawer: 「其他」页签提供 MSE 播放（实验）开关，安卓壳隐藏，走 patch 持久化', () => {
+test('SettingsDrawer: 「播放与连接」页签提供 MSE 播放（实验）开关，安卓壳隐藏，走 patch 持久化', () => {
   assert.match(settingsDrawerSource, /MSE 播放（实验）/);
   assert.match(
     settingsDrawerSource,
@@ -61,14 +61,14 @@ test('SettingsDrawer: 「其他」页签提供 MSE 播放（实验）开关，�
   );
   assert.match(
     settingsDrawerSource,
-    /!HAS_SHELL && <>[\s\S]{0,400}MSE 播放（实验）/,
+    /\{!HAS_SHELL && \([\s\S]{0,400}MSE 播放（实验）/,
     'MSE 开关只在非安卓壳环境显示（安卓壳本身就是 MSE）',
   );
   assert.match(settingsDrawerSource, /关闭 WebRTC，只用 MSE 播放/);
-  // 开关必须落在 tab === 'more' 这一段里
-  const moreIdx = settingsDrawerSource.indexOf("tab === 'more'");
+  // 开关必须落在播放与连接（playback）这一段里
+  const playbackIdx = settingsDrawerSource.indexOf("activeKey === 'playback'");
   const toggleIdx = settingsDrawerSource.indexOf('MSE 播放（实验）');
-  assert.ok(moreIdx > 0 && toggleIdx > moreIdx, 'MSE 开关应位于「其他（more）」页签内');
+  assert.ok(playbackIdx > 0 && toggleIdx > playbackIdx, 'MSE 开关应位于「播放与连接（playback）」页签内');
 });
 
 test('main.jsx: 预热前安全读取 localStorage 里的 forceMse 并传给 shouldWarmRtc', () => {

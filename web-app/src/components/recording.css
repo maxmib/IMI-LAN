@@ -99,3 +99,21 @@ body.is-tv .rec-download { min-height: 44px; }
 .rec-clock button { font-size: 18px; color: var(--muted); height: 32px; }
 .rec-week button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-soft-fg); border-color: var(--accent); }
 .rec-plan .settings-actions { justify-content: end; }
+
+/* Settings drawer: match the card grouping used by the other settings panes. */
+.rec-panel { gap: 14px; }
+.rec-panel .set-sec { margin-bottom: 0; padding: 2px 16px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xl); }
+.rec-panel .set-sec > .set-label { display: block; margin: 0; padding: 12px 0 10px; border-bottom: 1px solid var(--separator); font-size: 12.5px; font-weight: 650; letter-spacing: 0; color: var(--overlay-foreground, var(--foreground)); }
+.rec-panel .set-sec > .rec-status { border: 0; border-radius: 0; padding: 12px 0 4px; background: transparent; }
+.rec-panel .set-sec > .settings-row:first-child { border-top: 0; }
+.rec-panel .set-sec > .set-hint { margin: 8px 0 6px; }
+.rec-panel .rec-cameras { padding-top: 10px; }
+
+/* Settings drawer: match the card grouping used by the other settings panes. */
+.rec-panel { gap: 14px; }
+.rec-panel .set-sec { margin-bottom: 0; padding: 2px 16px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xl); }
+.rec-panel .set-sec > .set-label { display: block; margin: 0; padding: 12px 0 10px; border-bottom: 1px solid var(--separator); font-size: 12.5px; font-weight: 650; letter-spacing: 0; color: var(--overlay-foreground, var(--foreground)); }
+.rec-panel .set-sec > .rec-status { border: 0; border-radius: 0; padding: 12px 0 4px; background: transparent; }
+.rec-panel .set-sec > .settings-row:first-child { border-top: 0; }
+.rec-panel .set-sec > .set-hint { margin: 8px 0 6px; }
+.rec-panel .rec-cameras { padding-top: 10px; }

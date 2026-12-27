@@ -139,7 +139,7 @@ async function s_mount() {
   await session.screenshot(resolve(SHOTS, '01-dashboard.png'));
   // 引擎状态/版本在 78f4ff1 后移到设置，后续又拆到 设置 → 关于。
   await openSettings();
-  await clickTab('关于');
+  await clickTab('关于与更新');
   await sleep(300);
   const drawer = await js(`document.querySelector('[data-testid="settings-drawer"]')?.textContent || ''`);
   record('挂载 / 引擎状态', drawer.includes('已连接') && /GO2RTC[^0-9]*1\.10\.0-verify/.test(drawer), (drawer.match(/GO2RTC[^|]{0,24}/) || [''])[0]);
@@ -204,7 +204,7 @@ async function s_switches() {
   await resetMock(true);
   await seed({ hideBattery: true });
   await openSettings();
-  await clickTab('其他');
+  await clickTab('显示与画面');
   await sleep(300);
   await switchByLabel('过滤门铃/电池设备');
   await sleep(500);
@@ -213,7 +213,7 @@ async function s_switches() {
   await sleep(1600);
   record('开关：显示电池设备', hideBatteryOff === false && (await cards()) === 3, `hideBattery=${hideBatteryOff} cards=${await cards()}`);
   await openSettings();
-  await clickTab('其他');
+  await clickTab('显示与画面');
   await sleep(300);
   await switchByLabel('过滤门铃/电池设备');
   await sleep(300);
@@ -222,7 +222,7 @@ async function s_switches() {
   record('开关：恢复过滤', (await cards()) === 2);
 
   await openSettings();
-  await clickTab('显示');
+  await clickTab('显示与画面');
   await sleep(200);
   await switchByLabel('小窗口常显标题和工具栏');
   await sleep(300);
@@ -252,7 +252,7 @@ async function s_transcode() {
   await api('/__mock/gateway?enabled=1');
   await seed();
   await openSettings();
-  await clickTab('显示');
+  await clickTab('显示与画面');
   await sleep(300);
   const visible = await js(`!!document.querySelector('[data-testid="settings-drawer"] [role="switch"][aria-label="服务端转码"]')`);
   record('网关模式显示转码开关', visible === true);
@@ -294,7 +294,7 @@ async function s_transcode() {
   await resetMock(true);
   await seed();
   await openSettings();
-  await clickTab('显示');
+  await clickTab('显示与画面');
   await sleep(300);
   const hidden = await js(`!document.querySelector('[data-testid="settings-drawer"] [role="switch"][aria-label="服务端转码"]')`);
   record('非网关模式隐藏转码开关', hidden === true);
@@ -838,7 +838,7 @@ async function s_relogin() {
   await resetMock(true);
   await seed();
   await openSettings();
-  await clickTab('其他');
+  await clickTab('账号与安全');
   await sleep(300);
   const has = await js(`[...document.querySelectorAll('[data-testid="settings-drawer"] button')].some(b=>b.textContent.includes('切换账号'))`);
   record('账号切换入口', has === true);
@@ -855,17 +855,17 @@ async function s_copy() {
   await resetMock(true);
   await seed();
   await openSettings();
-  await clickTab('其他');
+  await clickTab('账号与安全');
   await sleep(300);
   await js(`(() => {
     const d = document.querySelector('[data-testid="settings-drawer"]');
-    const row = [...d.querySelectorAll('.settings-row')].find(r => r.querySelector('span')?.textContent.trim() === '当前账号');
+    const row = [...d.querySelectorAll('.set-row')].find(r => r.querySelector('.row-text b')?.textContent.trim() === '当前账号');
     row?.querySelector('.link-btn')?.click();
   })()`);
   await sleep(600);
   const toast = await js(`document.querySelector('.toast-host')?.textContent || ''`);
   record('复制账号有反馈', toast.length > 0, toast);
-  await clickTab('关于');
+  await clickTab('关于与更新');
   await sleep(300);
   await js(`[...document.querySelectorAll('[data-testid="settings-drawer"] .link-btn')].find(b=>b.textContent.includes('复制诊断信息'))?.click()`);
   await sleep(1500);
@@ -883,7 +883,7 @@ async function s_gateway() {
   await api('/__mock/gateway?enabled=1');
   await seed();
   await openSettings();
-  await clickTab('其他');
+  await clickTab('账号与安全');
   await sleep(400);
   const headerLogout = await js(`!!document.querySelector('.app-header [aria-label="退出登录"]')`);
   record('网关模式顶栏显示退出登录', headerLogout === true);
@@ -1033,7 +1033,7 @@ async function s_clear() {
   await resetMock(true);
   await seed();
   await openSettings();
-  await clickTab('其他');
+  await clickTab('账号与安全');
   await sleep(300);
   const seq = await maxSeq();
   await clickText('[data-testid="settings-drawer"] button', '清空所有摄像头');
@@ -1057,7 +1057,7 @@ async function s_reimport() {
   await resetMock(true);
   await seed();
   await openSettings();
-  await clickTab('其他');
+  await clickTab('账号与安全');
   await sleep(300);
   const seq = await maxSeq();
   await clickText('[data-testid="settings-drawer"] button', '重新读取设备');
@@ -1085,7 +1085,7 @@ async function s_reimport_applies_rename() {
   // Rename the device in the "cloud" (sources only; rooms stays disabled).
   await api('/__mock/rename?from=客厅摄像头&to=花园摄像头&rooms=0');
   await openSettings();
-  await clickTab('其他');
+  await clickTab('账号与安全');
   await sleep(300);
   await clickText('[data-testid="settings-drawer"] button', '重新读取设备');
   await sleep(2800);
@@ -1100,7 +1100,7 @@ async function s_update() {
   await resetMock(true);
   await seed();
   await openSettings();
-  await clickTab('关于');
+  await clickTab('关于与更新');
   await sleep(300);
   const seq = await maxSeq();
   await clickText('[data-testid="settings-drawer"] button', '点击检查');
@@ -1138,7 +1138,7 @@ async function s_native_update() {
   await seed();
   record('安卓桥：启动静默检查', await js(`window.__nu.calls.includes('check:false')`));
   await openSettings();
-  await clickTab('关于');
+  await clickTab('关于与更新');
   await sleep(400);
   record('安卓桥：初始显示点击检查', await js(`document.querySelector('[data-testid="settings-drawer"]').textContent.includes('点击检查')`));
   await clickText('[data-testid="settings-drawer"] button', '点击检查');
@@ -1207,7 +1207,7 @@ async function s_dead_controls() {
       net: 0,
     };
   })()`));
-  for (const tab of ['显示', '云台', '其他']) {
+  for (const tab of ['显示与画面', '播放与连接', '云台', '账号与安全']) {
     await clickTab(tab);
     await sleep(300);
     const descs = await js(`(() => {
@@ -1365,7 +1365,7 @@ async function s_tv() {
 
   // HeroUI switches are checkbox inputs: arrows must move off them, OK must toggle.
   let sw = null;
-  for (let i = 0; i < 10 && !sw; i += 1) {
+  for (let i = 0; i < 24 && !sw; i += 1) {
     sw = await js(`(() => {
       const el = document.activeElement; if (!el) return null;
       const input = el.tagName === 'INPUT' ? el : el.querySelector?.('input[type="checkbox"]');
@@ -1373,8 +1373,15 @@ async function s_tv() {
       return { tag: el.tagName, type: input?.type || '', role: el.getAttribute('role') || '' };
     })()`);
     if (sw) break;
+    await js(`window.__navPrev = document.activeElement`);
     await key('ArrowDown');
     await sleep(150);
+    // 走到当前页最后一个控件时向下无候选：用向上一步回到右侧开关（双栏卡片里
+    // 开关落在右列，纯向下遍历会先到左列的分段按钮）。
+    if (await js(`document.activeElement === window.__navPrev`)) {
+      await key('ArrowUp');
+      await sleep(150);
+    }
   }
   record('方向键可聚焦开关', !!sw, JSON.stringify(sw));
   if (sw) {
@@ -1390,11 +1397,14 @@ async function s_tv() {
     record('OK 可切换开关', String(before) !== String(after), `${before} -> ${after}`);
     await key('Enter');
     await sleep(200);
+    // 新设置布局里相邻行可能也是开关（如同一卡片内连续开关），这里只要求方向键
+    // 离开当前开关、焦点确实移动到了另一个可聚焦控件，而不是困在同一个开关上。
+    await js(`window.__prevSwitch = document.activeElement`);
     await key('ArrowDown');
     await sleep(150);
     const moved = await js(`(() => {
       const el = document.activeElement;
-      return !(el && (el.tagName === 'INPUT' || el.getAttribute('role') === 'switch'));
+      return !!el && el !== window.__prevSwitch;
     })()`);
     record('方向键可离开开关', moved);
   }
@@ -1484,7 +1494,7 @@ async function s_recording() {
 
   // 没有已授权共享目录：不提供应用数据选项，显示授权引导并禁用录像开关
   await api('/__mock/recording?nodir=1');
-  await clickTab('显示');
+  await clickTab('显示与画面');
   await sleep(150);
   await clickTab('录像');
   await sleep(700);
@@ -1493,7 +1503,7 @@ async function s_recording() {
   const toggleDisabled = await js(`(() => { const p = document.querySelector('[data-testid="recording-panel"]'); const s = p && (p.querySelector('[role="switch"]') || p.querySelector('[aria-label="启用连续录像"]')); return s ? (!!s.disabled || s.getAttribute('aria-disabled') === 'true' || s.hasAttribute('data-disabled')) : null; })()`);
   record('无共享目录时显示授权引导并禁用录像开关', /文件夹授权/.test(guideText) && /监控录像/.test(guideText) && guideDirs === 0 && toggleDisabled === true, `guide=${guideText.slice(0, 40)} disabled=${toggleDisabled}`);
   await api('/__mock/recording?nodir=0');
-  await clickTab('显示');
+  await clickTab('显示与画面');
   await sleep(150);
   await clickTab('录像');
   await sleep(700);

@@ -185,7 +185,7 @@ async function check(width) {
     await act("btn('重试读取').click()");
     await blocked();
     assert(!a.enabled);
-    await act("tab('显示').click()");
+    await act("tab('显示与画面').click()");
     await act("tab('录像').click()");
     await wait("btn('重试读取')");
     late();
@@ -205,7 +205,7 @@ async function check(width) {
     await retry();
     fault = 'hold';
     await act('toggle(0).click()');
-    await act("tab('显示').click()");
+    await act("tab('显示与画面').click()");
     await act("tab('录像').click()");
     await wait('!master()');
     release();

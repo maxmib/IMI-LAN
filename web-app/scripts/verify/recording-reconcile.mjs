@@ -132,7 +132,7 @@ async function run(width) {
   const plan = "button('定时录像',card(0)).click()";
   const audio = "card(0).querySelector('[aria-label=录制声音]').click()";
   const mount = async () => {
-    await act("tab('显示').click()");
+    await act("tab('显示与画面').click()");
     await act("tab('录像').click()");
     await wait('card(1)');
     await act('card(0).open=card(1).open=true');
