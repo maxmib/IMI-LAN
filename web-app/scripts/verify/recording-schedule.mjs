@@ -76,7 +76,7 @@ async function scenario(width, errors) {
     const edit = async i => {
       await act("btn(card(" + i + "),'定时录像').click()");
       await act("openTime(card(" + i + "),1)");
-      await wait("clockCol(1) && clockCol(1).querySelectorAll('button').length===60");
+      await wait("clockCol(1) && clockCol(1).querySelectorAll('button').length===12");
       await act("pickTime(0,'22')");
       await act("pickTime(1,'00')");
     };

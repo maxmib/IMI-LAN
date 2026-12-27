@@ -3,7 +3,7 @@ import { Button, Popover } from '@heroui/react';
 
 const days = [...'一二三四五六日'];
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
-const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
 const pad2 = (n) => String(n).padStart(2, '0');
 const splitClock = (value) => {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(value || ''));
@@ -18,6 +18,8 @@ function ClockField({ label, value, disabled, onChange }) {
   const hourCol = useRef(null);
   const minuteCol = useRef(null);
   const [hour, minute] = splitClock(value);
+  // Keep a saved non-5-minute value visible/selectable instead of silently rounding it.
+  const minuteOptions = MINUTES.includes(pad2(minute)) ? MINUTES : [...MINUTES, pad2(minute)].sort();
   useEffect(() => {
     if (!open) return;
     hourCol.current?.querySelector('.on')?.scrollIntoView({ block: 'center' });
@@ -54,7 +56,7 @@ function ClockField({ label, value, disabled, onChange }) {
             <div className="rec-clock-group">
               <span className="rec-clock-head">分</span>
               <div className="rec-clock-col" ref={minuteCol} role="group" aria-label={`${label} 分钟`}>
-                {MINUTES.map((m) => (
+                {minuteOptions.map((m) => (
                   <button key={m} type="button" aria-pressed={Number(m) === minute}
                     className={Number(m) === minute ? 'on' : ''}
                     onClick={() => pickMinute(Number(m))}>{m}</button>

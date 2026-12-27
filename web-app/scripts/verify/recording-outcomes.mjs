@@ -147,7 +147,7 @@ async function check(width) {
       assert(a.enabled);
       await act("btn('定时录像',card(0)).click()");
       await act("openTime(card(0),1)");
-      await wait("clockCol(1) && clockCol(1).querySelectorAll('button').length===60");
+      await wait("clockCol(1) && clockCol(1).querySelectorAll('button').length===12");
       await act("pickTime(0,'22')");
       await act("pickTime(1,'00')");
       await blocked();
