@@ -133,8 +133,10 @@ function RecordingSession({ support, onOpenFiles }) {
     ++generation.current;
     setBusy(true);
     let body = patch;
+    let dispatched = false;
     try {
       body = recordingPatch(patch, state?.meta, status?.audio_supported === true || !!status?.timezone);
+      dispatched = true;
       const remember = unknown => unsettled.set(base, mergeIntent(unsettled.get(base), body, unknown));
       const request = saveRecordingSettings({ base }, body).then(() => remember(false), e => {
         // The gateway validates an explicit directory before saving any fields.
@@ -171,8 +173,8 @@ function RecordingSession({ support, onOpenFiles }) {
     } catch (e) {
       if (mounted.current) {
         setUnconfirmed(unsettled.has(base));
-        const rejected = rejectsWrite(e, body);
-        toast(rejected ? e.message : '设置结果尚未确认', true);
+        // Unsupported local edits never reach the gateway; report their real reason.
+        toast(!dispatched ? (e?.message || '设置无效') : rejectsWrite(e, body) ? e.message : '设置结果尚未确认', true);
       }
       return false;
     } finally {
@@ -193,10 +195,17 @@ function RecordingSession({ support, onOpenFiles }) {
   }, [apply, toast]);
 
   const intent = unsettled.get(base);
+  // Emergency stop controls: keep them available while anything may be recording
+  // or a switch/plan change could start recording; hide them when everything is
+  // off and only inert fields (retention, capacity...) are unconfirmed.
+  const recordingActive = !!(settings?.enabled || status?.enabled || status?.cameras?.some(c => c.enabled));
+  const stopCameras = Object.entries(intent?.cameras || {})
+    .filter(([, c]) => c && (recordingActive || 'enabled' in c || c.mode)).map(([name]) => name);
+  const canStopMaster = !!intent && (recordingActive || 'enabled' in intent || stopCameras.length > 0);
   const stopControls = unconfirmed && intent && <>
-    <Button size="sm" isDisabled={busy}
-      onPress={() => apply({ enabled: false })}>明确关闭总开关</Button>
-    {Object.keys(intent.cameras).map(name => <Button key={name} size="sm" isDisabled={busy}
+    {canStopMaster && <Button size="sm" isDisabled={busy}
+      onPress={() => apply({ enabled: false })}>明确关闭总开关</Button>}
+    {stopCameras.map(name => <Button key={name} size="sm" isDisabled={busy}
       onPress={() => apply({ cameras: { [name]: { enabled: false } } })}>
       明确关闭 {state?.meta?.[name]?.name || name}
     </Button>)}

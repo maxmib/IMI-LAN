@@ -117,7 +117,7 @@ async function run(width) {
   requests = [];
   revoked = false;
   fault = delayed = null;
-  const s = await launch({ port: 19565, profileDir: mkdtempSync(resolve(tmpdir(), 'imi-recovery-')), url: origin, width, height: 900 });
+  const s = await launch({ port: Number(process.env.VERIFY_RECONCILE_PORT || 19565), profileDir: mkdtempSync(resolve(tmpdir(), 'imi-recovery-')), url: origin, width, height: 900 });
   const wait = async expr => assert(await s.waitFor('!!(' + expr + ')', 6000), expr);
   const act = async expr => {
     assert.equal(await s.eval('(() => { ' + expr + '; return true })()'), true, expr);

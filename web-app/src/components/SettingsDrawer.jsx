@@ -141,6 +141,9 @@ export default function SettingsDrawer({ onClose, onSort, onReimport, onClear, o
   const s = state.settings;
   const patch = (p) => dispatch({ type: 'settings', patch: p });
   const setTab = (key) => { setTabRaw(key); patch({ setTab: key }); };
+  useEffect(() => {
+    if (state.settings.setTab === 'more') patch({ setTab: 'account' });
+  }, []);
   const [pwd, setPwd] = useState({ cur: '', next: '', confirm: '', busy: false });
   const [diagnosing, setDiagnosing] = useState(false);
 

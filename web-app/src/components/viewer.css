@@ -200,7 +200,7 @@
 }
 .settings-backdrop { padding: 20px; }
 .settings-drawer {
-  width: min(920px, 100%); height: min(680px, 84vh); min-height: 560px;
+  width: min(920px, 100%); height: min(680px, 84vh); min-height: min(560px, 84vh);
   display: flex; flex-direction: row; overflow: hidden;
   background: var(--overlay); color: var(--overlay-foreground);
   border: 1px solid var(--border); border-radius: var(--r-2xl);
@@ -877,17 +877,6 @@
 .viewer.is-pip .mini-actions,
 .viewer.is-pip .viewer-still { display: none !important; }
 .viewer.is-pip .viewer-stage { cursor: default; pointer-events: none; }
-
-/* TV / keyboard focus: HeroUI's hidden checkbox is 1x1 clipped. Let it cover the
-   whole switch pill so spatial navigation targets the visible control instead of
-   a tiny off-center hit area. */
-.settings-drawer [data-slot="switch"] .switch__content { position: relative; display: inline-flex; }
-.settings-drawer [data-slot="switch"] .switch__content > span:first-child {
-  position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important;
-  margin: 0 !important; padding: 0 !important; clip: auto !important; clip-path: none !important;
-  overflow: visible !important; white-space: normal !important;
-}
-.settings-drawer [data-slot="switch"] input { width: 100%; height: 100%; margin: 0; opacity: 0; }
 
 /* TV / keyboard focus: HeroUI's hidden checkbox is 1x1 clipped. Let it cover the
    whole switch pill so spatial navigation targets the visible control instead of

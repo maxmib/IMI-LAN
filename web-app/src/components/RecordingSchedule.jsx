@@ -47,7 +47,7 @@ function ClockField({ label, value, disabled, onChange }) {
               <span className="rec-clock-head">时</span>
               <div className="rec-clock-col" ref={hourCol} role="group" aria-label={`${label} 小时`}>
                 {HOURS.map((h) => (
-                  <button key={h} type="button" aria-pressed={Number(h) === hour}
+                  <button key={h} type="button" disabled={disabled} aria-pressed={Number(h) === hour}
                     className={Number(h) === hour ? 'on' : ''}
                     onClick={() => pickHour(Number(h))}>{h}</button>
                 ))}
@@ -57,7 +57,7 @@ function ClockField({ label, value, disabled, onChange }) {
               <span className="rec-clock-head">分</span>
               <div className="rec-clock-col" ref={minuteCol} role="group" aria-label={`${label} 分钟`}>
                 {minuteOptions.map((m) => (
-                  <button key={m} type="button" aria-pressed={Number(m) === minute}
+                  <button key={m} type="button" disabled={disabled} aria-pressed={Number(m) === minute}
                     className={Number(m) === minute ? 'on' : ''}
                     onClick={() => pickMinute(Number(m))}>{m}</button>
                 ))}
