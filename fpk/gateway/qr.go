@@ -306,7 +306,10 @@ func (q *qrSession) snapshot() map[string]any {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	user := q.user
-	if q.state != "done" {
+	// restarting 阶段登录已经成功（token 已保存），前端要用真实 uid 调
+	// /api/xiaomi?id=... 读设备列表；这里若打码，前端会拿打码值去请求，
+	// 引擎返回 no token for user 500，首次扫码登录必然失败。
+	if q.state != "done" && q.state != "restarting" {
 		user = maskUID(user)
 	}
 	expiresIn := 0

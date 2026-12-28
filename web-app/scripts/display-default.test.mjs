@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { DEFAULT_SETTINGS, initialSettings, migrateLegacySettings } from '../src/lib/storage.js';
+import { isMaskedUser } from '../src/lib/utils.js';
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 const modalsSource = read('../src/components/Modals.jsx');
@@ -101,5 +102,24 @@ test('AddCameraModal: 首次登录读设备对 404/空列表/5xx/网络异常做
   assert.match(body, /if \(res\.status === 404\)/, '404（无设备）必须进入重试而不是直接报错');
   assert.match(body, /500 \|\| res\.status === 502 \|\| res\.status === 503/, '5xx 必须重试');
   assert.match(body, /if \(!sources\.length\)/, '空 sources 必须重试');
-  assert.match(body, /setPickStatus\(`登录成功，正在读取设备…（第 \$\{attempt \+ 1\} 次重试）`\)/, '重试期间需更新状态文案');
+  assert.match(body, /setPickStatus\(`登录成功，正在读取设备…（第 \$\{attempt\} 次重试）`\)/, '重试期间需更新状态文案（首次重试为第 1 次）');
+});
+
+test('isMaskedUser: 识别网关打码 uid，真实 uid 不误判', () => {
+  assert.equal(isMaskedUser('12****90'), true);
+  assert.equal(isMaskedUser('****'), true);
+  assert.equal(isMaskedUser('1234567890'), false);
+  assert.equal(isMaskedUser(''), false);
+  assert.equal(isMaskedUser(undefined), false);
+});
+
+test('AddCameraModal: restarting 阶段的打码 uid 不得当账号读取设备或落库', () => {
+  // 网关 /qr/status 在 state=restarting 时把 user 打码成 ab****yz；若前端把它
+  // 当 preferredUser 去请求 /api/xiaomi?id=...，引擎只会返回 no token for user 500，
+  // 重试多少轮都失败（PR #46 首登仍失败的根因）。
+  assert.match(modalsSource, /if \(st\.state === 'done'\)/, 'poll 仅在 done 状态进入 beginPicker，restarting 继续轮询');
+  assert.match(modalsSource, /const preferred = isMaskedUser\(st\.user\) \? '' : \(st\.user \|\| ''\);/, 'done 返回打码 uid 时回退为用户列表解析');
+  assert.match(modalsSource, /let uid = preferredUser && !isMaskedUser\(preferredUser\) \? preferredUser : '';/, 'beginPicker 拒绝打码 preferredUser');
+  assert.match(modalsSource, /if \(!value \|\| isMaskedUser\(value\)\) return;/, 'rememberUser 不持久化打码 uid');
+  assert.match(modalsSource, /uid = uid \|\| prev;/, 'uid 回退使用过滤后的本地存储');
 });

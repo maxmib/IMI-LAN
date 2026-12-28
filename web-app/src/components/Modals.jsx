@@ -9,7 +9,7 @@ import { putStream, deleteStream, streamSources, transcodeOn } from '../lib/tran
 import {
   expandDualLensRow, withChannel, LENS_ROLE,
 } from '../lib/dualLens.js';
-import { timeoutSignal } from '../lib/utils.js';
+import { timeoutSignal, isMaskedUser } from '../lib/utils.js';
 import { explainAddError, explainDeviceError, copyDiagnostic, recordLoginMethod } from '../lib/diagnostics.js';
 import ErrorHelp from './ErrorHelp.jsx';
 
@@ -141,7 +141,8 @@ export function AddCameraModal({ onClose, onDone, initialStep = 'login', initial
     dispatch({ type: 'patch', patch: { region: value } });
   };
   const rememberUser = (value) => {
-    if (!value) return;
+    // 打码 uid（如 12****90）只用于展示，绝不能落库成真实账号。
+    if (!value || isMaskedUser(value)) return;
     try { localStorage.setItem('imi.user', value); } catch { /* noop */ }
     dispatch({ type: 'patch', patch: { user: value } });
   };
@@ -182,14 +183,16 @@ export function AddCameraModal({ onClose, onDone, initialStep = 'login', initial
       // 500/502/503、404（设备列表为空）或网络异常。此时直接报「没有摄像头」
       // 会误伤首次登录；持续重试几秒，等引擎与新会话稳定后再下结论。
       const RETRY_DELAYS = [0, 1500, 2000, 3000, 3000];
-      let uid = preferredUser || '';
+      // 扫码登录在 restarting 阶段拿到的 user 可能是打码值（网关只在 done
+      // 后透出真实 uid）；打码值不能当账号用，忽略它并走 /api/xiaomi 用户列表解析。
+      let uid = preferredUser && !isMaskedUser(preferredUser) ? preferredUser : '';
       let rows = [];
       let loadError = null;
       let loaded = false;
       for (let attempt = 0; attempt < RETRY_DELAYS.length; attempt += 1) {
         if (attempt > 0) {
           if (!mountedRef.current || seq !== seqRef.current) return;
-          setPickStatus(`登录成功，正在读取设备…（第 ${attempt + 1} 次重试）`);
+          setPickStatus(`登录成功，正在读取设备…（第 ${attempt} 次重试）`);
           await sleep(RETRY_DELAYS[attempt]);
           if (!mountedRef.current || seq !== seqRef.current) return;
         }
@@ -197,10 +200,11 @@ export function AddCameraModal({ onClose, onDone, initialStep = 'login', initial
           if (!uid) {
             const usersRes = await fetch('/api/xiaomi', { cache: 'no-store' });
             const users = usersRes.ok ? await usersRes.json().catch(() => []) : [];
-            const prev = (() => { try { return localStorage.getItem('imi.user') || ''; } catch { return ''; } })();
+            const stored = (() => { try { return localStorage.getItem('imi.user') || ''; } catch { return ''; } })();
+            const prev = isMaskedUser(stored) ? '' : stored;
             if (Array.isArray(users)) uid = users.find((u) => u !== prev) || users[0] || '';
             if (!mountedRef.current || seq !== seqRef.current) return;
-            uid = uid || (() => { try { return localStorage.getItem('imi.user') || ''; } catch { return ''; } })();
+            uid = uid || prev;
             if (!uid) throw new Error('没有读到账号信息');
           }
           rememberUser(uid);
@@ -283,10 +287,14 @@ export function AddCameraModal({ onClose, onDone, initialStep = 'login', initial
         error: st.message || '登录失败',
       };
       setQr((q) => ({ ...q, status: stateMap[st.state] || '等待扫码…', error: st.state === 'expired' || st.state === 'error', ok: st.state === 'done' || st.state === 'restarting' }));
-      if (st.state === 'done' || st.state === 'restarting') {
+      // 只在 done 后进入选设备：restarting 阶段网关会把 user 打码（ab****yz），
+      // 拿打码 uid 调 /api/xiaomi?id=... 会被引擎当成未知账号，返回
+      // no token for user 500——重试多少轮都没用。继续轮询，等 done 返回真实 uid。
+      if (st.state === 'done') {
         clearTimer();
         recordLoginMethod('qrcode');
-        await beginPicker(st.user || '');
+        const preferred = isMaskedUser(st.user) ? '' : (st.user || '');
+        await beginPicker(preferred);
         return;
       }
       if (st.state === 'expired' || st.state === 'error' || st.state === 'unknown' || st.state === 'canceled') return;

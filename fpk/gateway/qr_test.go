@@ -154,3 +154,24 @@ func TestHongKongRegionUsesSingaporeCloud(t *testing.T) {
 		t.Fatal("hk must share the sg endpoint")
 	}
 }
+
+func TestSnapshotRevealsUserOnceLoginSucceeded(t *testing.T) {
+	q := newQRSession()
+	q.user = "1234567890"
+
+	q.setState("scanned", "已扫码")
+	if got := q.snapshot()["user"]; got != "12****90" {
+		t.Fatalf("scanned user = %v, want masked", got)
+	}
+
+	// restarting 阶段 token 已保存，前端需要真实 uid 读设备列表，不能打码。
+	q.setState("restarting", "登录成功，正在重启引擎")
+	if got := q.snapshot()["user"]; got != "1234567890" {
+		t.Fatalf("restarting user = %v, want real uid", got)
+	}
+
+	q.setState("done", "登录成功")
+	if got := q.snapshot()["user"]; got != "1234567890" {
+		t.Fatalf("done user = %v, want real uid", got)
+	}
+}

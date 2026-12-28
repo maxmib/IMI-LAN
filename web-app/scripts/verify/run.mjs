@@ -407,6 +407,25 @@ async function s_add_camera_empty_retry() {
   record('404 空设备列表共请求 3 次', gets.length === 3, JSON.stringify(gets.map((g) => g.query)));
 }
 
+async function s_qr_restarting_masked_user() {
+  await resetMock(true);
+  await api('/__mock/streams/clear');
+  await seed();
+  // 网关 /qr/status 在 restarting 阶段返回打码 user（ab****yz）；前端不能拿它
+  // 当账号去请求 /api/xiaomi?id=...，否则引擎返回 no token for user 500，
+  // 重试多少轮都失败——这就是首登仍有 bug 的根因。
+  await api('/__mock/qr?state=restarting&user=12****90&next=done&nextUser=verify-user');
+  const seq = await maxSeq();
+  await clickText('button', '添加摄像头');
+  await session.waitFor(`!!document.querySelector('.login-card')`);
+  const picker = await session.waitFor(`!!document.querySelector('.device-list .device')`, 14000);
+  const devices = await js(`document.querySelectorAll('.device-list .device').length`);
+  const gets = (await logSince(seq)).filter((e) => e.method === 'GET' && e.path === '/api/xiaomi');
+  const idGets = gets.filter((e) => /id=/.test(e.query)).map((e) => e.query);
+  record('扫码 restarting 打码 uid 不用于读取设备', picker === true && devices === 2 && idGets.length > 0 && idGets.every((q) => q.includes('id=verify-user')), `gets=${JSON.stringify(idGets)}`);
+  record('扫码 restarting 后解析真实 uid', (await js(`localStorage.getItem('imi.user')`)) === 'verify-user', `imi.user=${await js(`localStorage.getItem('imi.user')`)}`);
+}
+
 async function s_dual_lens() {
   await resetMock(true);
   await api('/__mock/streams/clear');
@@ -1604,6 +1623,7 @@ const scenarios = [
   ['add camera', s_add_camera],
   ['add camera retry', s_add_camera_retry],
   ['add camera empty retry', s_add_camera_empty_retry],
+  ['qr restarting masked user', s_qr_restarting_masked_user],
   ['dual lens', s_dual_lens],
   ['dual lens guard', s_dual_lens_guard],
   ['dual lens c500ch', s_dual_lens_c500ch],

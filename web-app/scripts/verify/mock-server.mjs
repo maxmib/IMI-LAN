@@ -72,6 +72,8 @@ const state = {
   user: true, // false: GET /api/xiaomi without id returns [] (reaches the login step)
   xiaomiFails: 0, // next N id-based /api/xiaomi GETs answer 500 (engine restart window)
   xiaomiEmpty: 0, // next N id-based /api/xiaomi GETs answer 404 no sources (fresh login window)
+  qrStatus: { state: 'waiting' }, // /qr/status payload (QR login flow scenes)
+  qrNext: null, // one-shot /qr/status payload after qrStatus is served once
   log: [],
 };
 let logSeq = 0;
@@ -90,6 +92,8 @@ function reset() {
   state.user = true;
   state.xiaomiFails = 0;
   state.xiaomiEmpty = 0;
+  state.qrStatus = { state: 'waiting' };
+  state.qrNext = null;
   state.log = [];
   logSeq = 0;
   dualModel = 'hlmax';
@@ -211,6 +215,15 @@ function startWeb() {
         if (p === '/__mock/streams/clear') { state.streams = {}; return send(res, 200, 'application/json', '{"ok":true}'); }
         if (p === '/__mock/xiaomi-fail') { state.xiaomiFails = Number(url.searchParams.get('n') || 0); return send(res, 200, 'application/json', '{"ok":true}'); }
         if (p === '/__mock/xiaomi-empty') { state.xiaomiEmpty = Number(url.searchParams.get('n') || 0); return send(res, 200, 'application/json', '{"ok":true}'); }
+        if (p === '/__mock/qr') {
+          state.qrStatus = {
+            state: url.searchParams.get('state') || 'waiting',
+            user: url.searchParams.get('user') || '',
+          };
+          const next = url.searchParams.get('next');
+          state.qrNext = next ? { state: next, user: url.searchParams.get('nextUser') || '' } : null;
+          return send(res, 200, 'application/json', '{"ok":true}');
+        }
         if (p === '/__mock/log') return send(res, 200, 'application/json', JSON.stringify(state.log));
         if (p === '/__mock/clear') { state.log = []; return send(res, 200, 'application/json', '{"ok":true}'); }
         return send(res, 404, 'application/json', '{"ok":false}');
@@ -432,7 +445,11 @@ function startHelper() {
       }
       if (url.pathname === '/qr/new') return send(res, 200, 'application/json', JSON.stringify({ ok: true, sid: 'verify-sid' }), cors);
       if (url.pathname === '/qr/image') return send(res, 200, 'image/png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nS8AAAAASUVORK5CYII=', 'base64'), cors);
-      if (url.pathname === '/qr/status') return send(res, 200, 'application/json', JSON.stringify({ state: 'waiting' }), cors);
+      if (url.pathname === '/qr/status') {
+        const out = state.qrStatus;
+        if (state.qrNext) { state.qrStatus = state.qrNext; state.qrNext = null; }
+        return send(res, 200, 'application/json', JSON.stringify(out), cors);
+      }
       if (url.pathname === '/qr/cancel') return send(res, 200, 'application/json', '{"ok":true}', cors);
       send(res, 404, 'application/json', '{"ok":false}', cors);
     });

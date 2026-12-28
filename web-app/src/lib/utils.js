@@ -23,6 +23,12 @@ export function maskUser(value) {
   return s.slice(0, 3) + '****' + s.slice(-3);
 }
 
+// 网关在登录未完成（state !== done）时会把 uid 打码成 ab****yz，打码值不是
+// 真实账号，不能拿去请求 /api/xiaomi?id=...，也不能写入 imi.user / meta.user。
+export function isMaskedUser(value) {
+  return /\*{4}/.test(String(value || ''));
+}
+
 /** Copy text; falls back to textarea+execCommand for Android WebView. */
 export async function copyText(text, notify) {
   const value = (text || '').trim();
