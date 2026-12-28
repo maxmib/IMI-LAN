@@ -9,7 +9,7 @@ import { putStream, deleteStream, streamSources, transcodeOn } from '../lib/tran
 import {
   expandDualLensRow, withChannel, LENS_ROLE,
 } from '../lib/dualLens.js';
-import { timeoutSignal } from '../lib/utils.js';
+import { timeoutSignal, isMaskedUser } from '../lib/utils.js';
 import { explainAddError, explainDeviceError, copyDiagnostic, recordLoginMethod } from '../lib/diagnostics.js';
 import ErrorHelp from './ErrorHelp.jsx';
 
@@ -141,7 +141,8 @@ export function AddCameraModal({ onClose, onDone, initialStep = 'login', initial
     dispatch({ type: 'patch', patch: { region: value } });
   };
   const rememberUser = (value) => {
-    if (!value) return;
+    // 打码 uid（如 12****90）只用于展示，绝不能落库成真实账号。
+    if (!value || isMaskedUser(value)) return;
     try { localStorage.setItem('imi.user', value); } catch { /* noop */ }
     dispatch({ type: 'patch', patch: { user: value } });
   };
@@ -177,41 +178,78 @@ export function AddCameraModal({ onClose, onDone, initialStep = 'login', initial
         throw new Error('引擎未恢复');
       }
       if (!mountedRef.current || seq !== seqRef.current) return;
-      let uid = preferredUser || '';
-      if (!uid) {
-        const usersRes = await fetch('/api/xiaomi', { cache: 'no-store' });
-        const users = usersRes.ok ? await usersRes.json().catch(() => []) : [];
-        const prev = (() => { try { return localStorage.getItem('imi.user') || ''; } catch { return ''; } })();
-        if (Array.isArray(users)) uid = users.find((u) => u !== prev) || users[0] || '';
-      }
-      if (!mountedRef.current || seq !== seqRef.current) return;
-      uid = uid || (() => { try { return localStorage.getItem('imi.user') || ''; } catch { return ''; } })();
-      if (!uid) throw new Error('没有读到账号信息');
-      rememberUser(uid);
 
-      // 引擎刚重启时 /api/xiaomi 可能短暂 500/502/503（旧实例还没有新凭据）。
-      // 有限重试并重新确认引擎在线，消除首次登录偶发「读取设备失败：HTTP 500」。
-      let res, data;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        res = await fetch(`/api/xiaomi?id=${encodeURIComponent(uid)}&region=${encodeURIComponent(activeRegion)}`, { cache: 'no-store', signal: timeoutSignal(20000) });
-        if (!mountedRef.current || seq !== seqRef.current) return;
-        if (res.status === 404) throw new Error('该区域下没有可用摄像头');
-        if (res.ok) {
-          data = await res.json().catch(() => null);
-          break;
+      // 首次扫码登录后引擎刚重启、新凭据刚写入，/api/xiaomi 可能短暂返回
+      // 500/502/503、404（设备列表为空）或网络异常。此时直接报「没有摄像头」
+      // 会误伤首次登录；持续重试几秒，等引擎与新会话稳定后再下结论。
+      const RETRY_DELAYS = [0, 1500, 2000, 3000, 3000];
+      // 扫码登录在 restarting 阶段拿到的 user 可能是打码值（网关只在 done
+      // 后透出真实 uid）；打码值不能当账号用，忽略它并走 /api/xiaomi 用户列表解析。
+      let uid = preferredUser && !isMaskedUser(preferredUser) ? preferredUser : '';
+      let rows = [];
+      let loadError = null;
+      let loaded = false;
+      for (let attempt = 0; attempt < RETRY_DELAYS.length; attempt += 1) {
+        if (attempt > 0) {
+          if (!mountedRef.current || seq !== seqRef.current) return;
+          setPickStatus(`登录成功，正在读取设备…（第 ${attempt} 次重试）`);
+          await sleep(RETRY_DELAYS[attempt]);
+          if (!mountedRef.current || seq !== seqRef.current) return;
         }
-        const transient = res.status === 500 || res.status === 502 || res.status === 503;
-        if (!transient || attempt === 2) throw new Error(`HTTP ${res.status}`);
-        await sleep(1000);
-        if (!(await waitEngine(seq))) throw new Error('引擎未恢复');
+        try {
+          if (!uid) {
+            const usersRes = await fetch('/api/xiaomi', { cache: 'no-store' });
+            const users = usersRes.ok ? await usersRes.json().catch(() => []) : [];
+            const stored = (() => { try { return localStorage.getItem('imi.user') || ''; } catch { return ''; } })();
+            const prev = isMaskedUser(stored) ? '' : stored;
+            if (Array.isArray(users)) uid = users.find((u) => u !== prev) || users[0] || '';
+            if (!mountedRef.current || seq !== seqRef.current) return;
+            uid = uid || prev;
+            if (!uid) throw new Error('没有读到账号信息');
+          }
+          rememberUser(uid);
+
+          const res = await fetch(`/api/xiaomi?id=${encodeURIComponent(uid)}&region=${encodeURIComponent(activeRegion)}`, { cache: 'no-store', signal: timeoutSignal(20000) });
+          if (!mountedRef.current || seq !== seqRef.current) return;
+          // 404 在引擎侧表示设备列表为空（ResponseSources: no sources），
+          // 首次登录期间多为引擎/云端会话尚未稳定的瞬态结果，同样重试。
+          if (res.status === 404) {
+            loadError = new Error('该区域下没有可用摄像头');
+            continue;
+          }
+          if (!res.ok) {
+            const err = new Error(`HTTP ${res.status}`);
+            const transient = res.status === 500 || res.status === 502 || res.status === 503;
+            if (!transient) { err.fatal = true; throw err; }
+            loadError = err;
+            continue;
+          }
+          const data = await res.json().catch(() => null);
+          if (!mountedRef.current || seq !== seqRef.current) return;
+          const sources = Array.isArray(data?.sources) ? data.sources : [];
+          if (!sources.length) {
+            loadError = new Error('该区域下没有可用摄像头');
+            continue;
+          }
+          const curState = stateRef.current;
+          rows = prepareDeviceRows(sources, {
+            hideBattery: curState.settings.hideBattery !== false,
+            meta: curState.meta,
+            streams: curState.streams,
+          });
+          loadError = null;
+          loaded = true;
+          break;
+        } catch (e) {
+          if (e?.fatal) throw e;
+          loadError = e;
+        }
       }
       if (!mountedRef.current || seq !== seqRef.current) return;
-      const curState = stateRef.current;
-      const rows = prepareDeviceRows(data?.sources, {
-        hideBattery: curState.settings.hideBattery !== false,
-        meta: curState.meta,
-        streams: curState.streams,
-      });
+      if (!loaded) {
+        if (loadError) throw loadError;
+        rows = [];
+      }
 
       if (rows.length > 0 && rows.every((row) => row.added)) {
         toast('没有可添加的新设备');
@@ -249,10 +287,14 @@ export function AddCameraModal({ onClose, onDone, initialStep = 'login', initial
         error: st.message || '登录失败',
       };
       setQr((q) => ({ ...q, status: stateMap[st.state] || '等待扫码…', error: st.state === 'expired' || st.state === 'error', ok: st.state === 'done' || st.state === 'restarting' }));
-      if (st.state === 'done' || st.state === 'restarting') {
+      // 只在 done 后进入选设备：restarting 阶段网关会把 user 打码（ab****yz），
+      // 拿打码 uid 调 /api/xiaomi?id=... 会被引擎当成未知账号，返回
+      // no token for user 500——重试多少轮都没用。继续轮询，等 done 返回真实 uid。
+      if (st.state === 'done') {
         clearTimer();
         recordLoginMethod('qrcode');
-        await beginPicker(st.user || '');
+        const preferred = isMaskedUser(st.user) ? '' : (st.user || '');
+        await beginPicker(preferred);
         return;
       }
       if (st.state === 'expired' || st.state === 'error' || st.state === 'unknown' || st.state === 'canceled') return;

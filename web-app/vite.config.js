@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 
 // Stage 0 safety: default build goes to ./dist (isolated preview).
 // Only `npm run build:release` (--mode release) writes into ../web/,
@@ -16,21 +16,28 @@ export default defineConfig(({ mode }) => {
   // 用「源码内容哈希」而不是 Date.now()：时间戳让每次构建产物都不同，
   // CI 的「已提交 web/ 与现场构建一致」门禁就永远失败（也无法复现构建）。
   // 内容不变 → 戳不变；内容一变 → 戳变，缓存照样失效。
+  const listFiles = (dir) => {
+    const absolute = resolve(__dirname, dir);
+    if (!existsSync(absolute)) return [];
+    return readdirSync(absolute, { withFileTypes: true }).flatMap((entry) => {
+      const rel = `${dir}/${entry.name}`;
+      return entry.isDirectory() ? listFiles(rel) : [rel];
+    });
+  };
+  // 覆盖全部 src/** 与运行时公开脚本：之前只列了 5 个 src 文件，改
+  // Modals/CameraGrid/SettingsDrawer/storage 等文件时戳不变，浏览器缓存
+  // 的 app.js?v=旧戳 不会失效，热部署看起来「没生效」。
   const sourceDigest = () => {
     const hash = createHash('sha256');
     const files = [
-      'src/main.jsx',
-      'src/App.jsx',
-      'src/state/AppContext.jsx',
-      'src/state/useAppEngine.js',
-      'src/components/Dashboard.jsx',
-      'public/video-rtc.js',
-      'public/video-stream.js',
+      ...listFiles('src').sort(),
+      ...listFiles('public').filter((rel) => rel.endsWith('.js')).sort(),
+      'index.html',
       'package.json',
     ];
     for (const rel of files) {
       const p = resolve(__dirname, rel);
-      if (existsSync(p)) hash.update(readFileSync(p));
+      if (existsSync(p)) hash.update(rel + '\0').update(readFileSync(p));
     }
     return hash.digest('hex').slice(0, 12);
   };

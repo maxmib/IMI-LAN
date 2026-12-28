@@ -24,7 +24,8 @@ export const DEFAULT_SETTINGS = {
   gridLayout: '2x2', // legacy alias — `layout` is authoritative
   scope: 'all',
   display: 'fit',
-  box: '16:9',
+  // 默认「完整」：保留整幅画面不裁切，随窗口自适应（不再固定为 16:9）。
+  box: 'auto',
   fit: 'contain',
   hideBattery: true,
   keepAlive: false,
@@ -114,6 +115,24 @@ export function migrateLegacySettings() {
         saveSettings(repaired);
       }
       localStorage.setItem('imi.defaultsV2', '1');
+    }
+  } catch { /* storage disabled */ }
+
+  // One-time upgrade of the old default fill mode (fit + 16:9) to 完整 (fit +
+  // auto). Only installs still sitting on the old default are rewritten;
+  // explicitly chosen 铺满 / 4:3 (or already-auto) are left untouched.
+  try {
+    if (!localStorage.getItem('imi.defaultsV3')) {
+      const stored = loadJSON('imi.settings', {});
+      const stillOldDefault = stored && typeof stored === 'object'
+        && stored.display === 'fit' && stored.box === '16:9';
+      if (stillOldDefault) {
+        const repaired = initialSettings();
+        repaired.display = 'fit';
+        repaired.box = 'auto';
+        saveSettings(repaired);
+      }
+      localStorage.setItem('imi.defaultsV3', '1');
     }
   } catch { /* storage disabled */ }
 
