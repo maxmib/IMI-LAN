@@ -257,6 +257,18 @@
               "size": 70696288
             }
           }
+        },
+        "2.2.7": {
+          "updated_at": "2026-12-28T10:00:00+08:00",
+          "changelog": "修复首次扫码登录后读取设备列表失败（E-101）：引擎重启期间用打码账号读取设备导致云端接口持续 500，现等重启完成用真实账号读取并保留多轮延时重试；画面填充默认改为「完整」（保留整幅画面、随窗口自适应），旧默认设置自动一次性迁移，已选铺满/16:9/4:3 不受影响；修复构建资源戳未覆盖全部前端源码。",
+          "packages": {
+            "x86": {
+              "download_url": "https://github.com/pigstrong9/IMI-LAN/releases/download/v2.2.7/imi-lan_2.2.7_x86.fpk"
+            },
+            "arm": {
+              "download_url": "https://github.com/pigstrong9/IMI-LAN/releases/download/v2.2.7/imi-lan_2.2.7_arm.fpk"
+            }
+          }
         }
       }
     }

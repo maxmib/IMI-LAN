@@ -9,6 +9,17 @@
   后续提交 `329db0d` 已修正 manifest 并加入 tag 与版本一致性防线，但已发布 tag 未移动。此后的版本统一由 `scripts/check-versions.py` 在 `release.yml` 的 Preflight 里校验。
 - **v1.0.0 / v1.0.1**：同期的 `desktop/package.json` / `package-lock.json` 与 `fpk/manifest` 存在漏改（见版本历史审查记录）。
 
+## v2.2.7 — 2026-12-28
+
+- 修复首次扫码登录成功后仍提示「登录成功，但设备列表读取失败（E-101）」：
+  - 根因：网关在扫码登录的引擎重启（`restarting`）阶段把 `user` 打码（如 `12****90`）返回给前端，前端把它当真实账号请求 `/api/xiaomi?id=...`，引擎返回 `no token for user` 500；原有重试每轮都命中同一个错误，最终落到 E-101。
+  - 前端现在只在网关返回 `done` 后进入设备选择并使用真实 uid；`restarting` 阶段继续轮询等待引擎就绪；同时过滤打码 uid，不再写入 `imi.user` / `state.user`。
+  - 网关 `snapshot()` 在 `restarting`（token 已保存）阶段也返回真实 uid；仅升级网页、不重建网关也能修复。
+  - 保留首登读设备的多轮延时重试（404 无设备 / 空 sources / 500 / 502 / 503 / 网络异常），并修正重试次数文案（首次重试为第 1 次）。
+- 画面填充默认改为「完整」（`display: fit` + `box: auto`，保留整幅画面不裁切、随窗口自适应）；仍停留在旧默认 `fit + 16:9` 的安装通过 `imi.defaultsV3` 一次性迁移，用户显式选择的铺满 / 16:9 / 4:3 不受影响。
+- 构建资源戳 `sourceDigest` 改为覆盖全部 `src/**` 与 `public/*.js`，避免修改组件/工具文件后 `app.js?v=` 不变导致浏览器缓存不失效。
+- 验证/构建：新增 `npm test` 单测与 `verify` 场景「qr restarting masked user」「404 空设备列表重试」「默认画面填充为完整」，网关补充 `TestSnapshotRevealsUserOnceLoginSucceeded`；版本号提升到 2.2.7（desktop/package.json、desktop/package-lock.json、fpk/manifest、web-app/package.json、web-app/package-lock.json、fnpack.json），重建 `web/` 并更新落地页下载链接。
+
 ## v2.2.6 — 2026-12-27
 
 - 新增飞牛连续录像按摄像头每周计划（感谢 @huangkun0101-pixel 的贡献，PR #41，经 PR #42 合并完善）：
