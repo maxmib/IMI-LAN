@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       arch:
-        description: '目标架构 (arm64 适用于 CM311，amd64 适用于常规软路由/NAS)'
+        description: '目标架构 (arm64 ，amd64 适用于常规软路由/NAS)'
         required: true
         default: 'arm64'
         type: choice
