@@ -79,7 +79,7 @@ jobs:
           # 1. 初始化 go2rtc.yaml，将端口指向 127.0.0.1:1986 并关闭 go2rtc 自带静态托管（交由网关托管）
           if [ ! -f /config/go2rtc.yaml ]; then
             cp /app/go2rtc.yaml.example /config/go2rtc.yaml
-            sed -i 's/:1984/127.0.0.1:1986/g' /config/go2rtc.yaml
+            sed -i 's/127.0.0.1:19840/127.0.0.1:1986/g' /config/go2rtc.yaml
             sed -i 's/static_dir:.*/static_dir: ""/g' /config/go2rtc.yaml
           fi
 
