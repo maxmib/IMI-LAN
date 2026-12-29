@@ -46,7 +46,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y patch
-          python -m pip install --upgrade pip pillow
+          python3 -m pip install --upgrade pip pillow
+          python3 -c "import PIL; print('Pillow OK:', PIL.__version__)"
 
       - name: Build binaries via synology build script
         run: |
