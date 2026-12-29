@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       arch:
-        description: '目标架构 (arm64 ，amd64 适用于常规软路由/NAS)'
+        description: '目标架构 (arm64 适用于 CM311/树莓派，amd64 适用于 x86 NAS/软路由)'
         required: true
         default: 'arm64'
         type: choice
@@ -18,6 +18,7 @@ on:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  GOPROXY: https://golang.org,direct
 
 jobs:
   build-and-push:
@@ -30,32 +31,36 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Go & Python & Node
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.22'
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Set up Python
+      - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'
+
+      - name: Set up Go 1.26
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patch
+          python -m pip install --upgrade pip pillow
 
       - name: Build binaries via synology build script
         run: |
+          set -euo pipefail
           if [ "${{ github.event.inputs.arch }}" = "amd64" ]; then
             SPK_ARCH="x86_64"
           else
             SPK_ARCH="armv8"
           fi
-          python3 synology/build.py --arch $SPK_ARCH
+          
+          python3 synology/build.py --arch "$SPK_ARCH" --build-number 0001
           
           mkdir -p docker-ctx
-          SPK_FILE=$(find synology -name "*.spk" | head -n 1)
+          SPK_FILE=$(ls synology/dist/*.spk | head -n 1)
           tar -xf "$SPK_FILE" -C docker-ctx
           tar -xzf docker-ctx/package.tgz -C docker-ctx
 
@@ -66,48 +71,48 @@ jobs:
           set -e
           mkdir -p /config /recordings
 
-          # 1. 初始化 go2rtc.yaml，并将内部 API 端口指向 127.0.0.1:1986 以匹配网关默认上游
+          # 1. 初始化 go2rtc.yaml，并将内部 API 端口指向 127.0.0.1:1986 以对接 imi-gateway
           if [ ! -f /config/go2rtc.yaml ]; then
             cp /app/go2rtc.yaml.example /config/go2rtc.yaml
             sed -i 's/:1984/127.0.0.1:1986/g' /config/go2rtc.yaml
           fi
 
-          # 2. 初始化 Cookie 签名密钥（持久化保存，重启不掉登录）
+          # 2. 初始化 Cookie 签名密钥
           if [ ! -f /config/.secret ]; then
             head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /config/.secret
             chmod 600 /config/.secret
           fi
 
-          # 3. 鉴权模式处理（支持通过环境变量 IMI_PASSWORD 设置密码，或 IMI_NO_AUTH=true 免密）
-          AUTH_ARGS=""
-          if [ "${IMI_NO_AUTH}" = "true" ]; then
-            AUTH_ARGS="-no-auth"
-          else
-            if [ ! -f /config/.password ]; then
-              echo "${IMI_PASSWORD:-imilan123}" > /config/.password
-              chmod 600 /config/.password
-              echo "=========================================="
-              echo "首次启动已生成默认访问密码: ${IMI_PASSWORD:-imilan123}"
-              echo "可在网页端「设置」中随时修改密码"
-              echo "=========================================="
-            fi
-            AUTH_ARGS="-pass-file /config/.password -secret-file /config/.secret"
-          fi
-
-          # 4. 后台启动打过补丁的 go2rtc
+          # 3. 后台启动打过小米补丁的 go2rtc
           /app/go2rtc -config /config/go2rtc.yaml &
 
-          # 5. 前台启动 imi-gateway（完全匹配 main.go 参数）
-          exec /app/imi-gateway \
-            -listen "0.0.0.0:1984" \
-            -static "/app/web" \
-            -go2rtc "http://127.0.0.1:1986" \
-            -qr \
-            -config "/config/go2rtc.yaml" \
-            -log-dir "/config" \
-            -recording-config "/config/recording.json" \
-            -recording-dir "/recordings" \
-            $AUTH_ARGS
+          # 4. 前台启动 imi-gateway
+          if [ "${NO_AUTH}" = "true" ]; then
+            exec /app/imi-gateway \
+              -listen "${LISTEN_ADDR:-0.0.0.0:1984}" \
+              -static /app/web \
+              -go2rtc "http://127.0.0.1:1986" \
+              -qr \
+              -config /config/go2rtc.yaml \
+              -recording-config /config/recording.json \
+              -recording-dir /recordings \
+              -no-auth
+          else
+            if [ ! -f /config/.password ]; then
+              echo "${IMI_PASSWORD:-123456}" > /config/.password
+              chmod 600 /config/.password
+            fi
+            exec /app/imi-gateway \
+              -listen "${LISTEN_ADDR:-0.0.0.0:1984}" \
+              -static /app/web \
+              -go2rtc "http://127.0.0.1:1986" \
+              -qr \
+              -config /config/go2rtc.yaml \
+              -pass-file /config/.password \
+              -secret-file /config/.secret \
+              -recording-config /config/recording.json \
+              -recording-dir /recordings
+          fi
           EOF
           chmod +x docker-ctx/entrypoint.sh
 
@@ -117,8 +122,8 @@ jobs:
               && rm -rf /var/lib/apt/lists/*
           WORKDIR /app
           COPY . /app/
-          RUN find /app -name "go2rtc" -exec cp {} /app/go2rtc \; \
-              && find /app -name "imi-gateway" -exec cp {} /app/imi-gateway \; \
+          RUN find /app -name "go2rtc" -type f -exec cp -f {} /app/go2rtc \; \
+              && find /app -name "imi-gateway" -type f -exec cp -f {} /app/imi-gateway \; \
               && chmod +x /app/go2rtc /app/imi-gateway /app/entrypoint.sh
           ENTRYPOINT ["/app/entrypoint.sh"]
           EOF
