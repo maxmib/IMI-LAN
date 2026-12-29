@@ -65,7 +65,7 @@ jobs:
           tar -xf "$SPK_FILE" -C docker-ctx
           tar -xzf docker-ctx/package.tgz -C docker-ctx
           
-          # 直接从仓库根目录复制已构建好的 web/ 静态资源，确保路径绝对准确
+          # 直接从仓库根目录复制已构建好的 web/ 静态资源
           cp -R web docker-ctx/web-dist
           cp go2rtc.yaml.example docker-ctx/go2rtc.yaml.example
 
@@ -89,8 +89,8 @@ jobs:
             chmod 600 /config/.secret
           fi
 
-          # 3. 后台启动打过小米补丁的 go2rtc
-          /app/go2rtc -config /config/go2rtc.yaml &
+          # 3. 后台守护启动 go2rtc（扫码保存令牌或网页点击重启引擎时，go2rtc 退出后 1 秒内自动重新拉起）
+          (while true; do /app/go2rtc -config /config/go2rtc.yaml || true; sleep 1; done) &
 
           # 4. 前台启动 imi-gateway
           if [ "${NO_AUTH}" = "true" ]; then
