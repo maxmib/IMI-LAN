@@ -20,7 +20,6 @@ env:
   IMAGE_NAME: maxmib/imi-lan
   GOPROXY: https://golang.org,direct
 
-
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
@@ -65,6 +64,10 @@ jobs:
           SPK_FILE=$(ls synology/dist/*.spk | head -n 1)
           tar -xf "$SPK_FILE" -C docker-ctx
           tar -xzf docker-ctx/package.tgz -C docker-ctx
+          
+          # 直接从仓库根目录复制已构建好的 web/ 静态资源，确保路径绝对准确
+          cp -R web docker-ctx/web-dist
+          cp go2rtc.yaml.example docker-ctx/go2rtc.yaml.example
 
       - name: Prepare Dockerfile and entrypoint
         run: |
@@ -73,10 +76,11 @@ jobs:
           set -e
           mkdir -p /config /recordings
 
-          # 1. 初始化 go2rtc.yaml，并将内部 API 端口指向 127.0.0.1:1986 以对接 imi-gateway
+          # 1. 初始化 go2rtc.yaml，将端口指向 127.0.0.1:1986 并关闭 go2rtc 自带静态托管（交由网关托管）
           if [ ! -f /config/go2rtc.yaml ]; then
             cp /app/go2rtc.yaml.example /config/go2rtc.yaml
             sed -i 's/:1984/127.0.0.1:1986/g' /config/go2rtc.yaml
+            sed -i 's/static_dir:.*/static_dir: ""/g' /config/go2rtc.yaml
           fi
 
           # 2. 初始化 Cookie 签名密钥
@@ -126,10 +130,11 @@ jobs:
           COPY . /app/
           RUN find /app -name "go2rtc" -type f -exec cp -f {} /app/go2rtc \; \
               && find /app -name "imi-gateway" -type f -exec cp -f {} /app/imi-gateway \; \
+              && rm -rf /app/web \
+              && mv /app/web-dist /app/web \
               && chmod +x /app/go2rtc /app/imi-gateway /app/entrypoint.sh
           ENTRYPOINT ["/app/entrypoint.sh"]
           EOF
-          cp go2rtc.yaml.example docker-ctx/go2rtc.yaml.example
 
       - name: Set up QEMU & Docker Buildx
         uses: docker/setup-qemu-action@v3
