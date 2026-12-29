@@ -1,0 +1,111 @@
+name: Build IMI-LAN Docker Image
+
+on:
+  workflow_dispatch: # 支持在网页端手动点击运行
+    inputs:
+      arch:
+        description: '目标架构 (arm64 适用于 CM311/树莓派，amd64 适用于常规软路由/NAS)'
+        required: true
+        default: 'arm64'
+        type: choice
+        options:
+          - arm64
+          - amd64
+  push:
+    tags:
+      - 'v*' # 推送版本标签时自动触发
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go & Python & Node
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build binaries via synology build script
+        run: |
+          if [ "${{ github.event.inputs.arch }}" = "amd64" ]; then
+            SPK_ARCH="x86_64"
+          else
+            SPK_ARCH="armv8"
+          fi
+          python3 synology/build.py --arch $SPK_ARCH
+          
+          mkdir -p docker-ctx
+          SPK_FILE=$(find synology -name "*.spk" | head -n 1)
+          tar -xf "$SPK_FILE" -C docker-ctx
+          tar -xzf docker-ctx/package.tgz -C docker-ctx
+
+      - name: Prepare Dockerfile and entrypoint
+        run: |
+          cat << 'EOF' > docker-ctx/entrypoint.sh
+          #!/bin/sh
+          set -e
+          mkdir -p /config
+          if [ ! -f /config/go2rtc.yaml ]; then
+            cp /app/go2rtc.yaml.example /config/go2rtc.yaml
+          fi
+          
+          # 后台启动打补丁的 go2rtc
+          /app/go2rtc -config /config/go2rtc.yaml &
+          
+          # 前台启动网关（自动识别参数，若首次运行请查看容器日志获取初始信息）
+          exec /app/imi-gateway -config /config/go2rtc.yaml -web /app/web -listen :1984
+          EOF
+          chmod +x docker-ctx/entrypoint.sh
+
+          cat << 'EOF' > docker-ctx/Dockerfile
+          FROM debian:bookworm-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata \
+              && rm -rf /var/lib/apt/lists/*
+          WORKDIR /app
+          COPY . /app/
+          RUN find /app -name "go2rtc" -exec cp {} /app/go2rtc \; \
+              && find /app -name "imi-gateway" -exec cp {} /app/imi-gateway \; \
+              && chmod +x /app/go2rtc /app/imi-gateway /app/entrypoint.sh
+          ENTRYPOINT ["/app/entrypoint.sh"]
+          EOF
+          cp go2rtc.yaml.example docker-ctx/go2rtc.yaml.example
+
+      - name: Set up QEMU & Docker Buildx
+        uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./docker-ctx
+          platforms: linux/${{ github.event.inputs.arch || 'arm64' }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest-${{ github.event.inputs.arch || 'arm64' }}
