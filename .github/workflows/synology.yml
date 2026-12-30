@@ -2,8 +2,8 @@ name: Synology DSM 7 packages
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "17 4 * * *"
+#  schedule:
+#    - cron: "17 4 * * *"
   push:
     branches:
       - main
