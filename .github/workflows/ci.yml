@@ -3,8 +3,8 @@ name: CI (test)
 # 日常 CI：与发版无关的自动测试，push main / PR / 手动触发。
 # 发版流水线（release.yml）另有同类 verify 作为构建前置门禁。
 on:
-  push:
-    branches: [main]
+ # push:
+ #   branches: [main]
   pull_request:
   workflow_dispatch:
 
