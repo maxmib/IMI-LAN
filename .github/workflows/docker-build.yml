@@ -70,7 +70,7 @@ jobs:
           cp go2rtc.yaml.example docker-ctx/go2rtc.yaml.example
 
           # 2. 下载上游 go2rtc v1.10.0 原版 www 管理界面
-          curl -fsSL "https://github.com" -o /tmp/go2rtc-src.tar.gz
+          curl -fsSL "https://github.com/AlexxIT/go2rtc/archive/refs/tags/v1.10.0.tar.gz" -o /tmp/go2rtc-src.tar.gz
           tar -xzf /tmp/go2rtc-src.tar.gz -C /tmp
           cp -R /tmp/go2rtc-1.10.0/www docker-ctx/go2rtc-web
 
