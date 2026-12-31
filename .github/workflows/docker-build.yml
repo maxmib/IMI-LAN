@@ -45,11 +45,11 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y patch
+          sudo apt-get install -y patch curl unzip
           python3 -m pip install --upgrade pip pillow
           python3 -c "import PIL; print('Pillow OK:', PIL.__version__)"
 
-      - name: Build binaries via synology build script
+      - name: Build binaries and fetch upstream go2rtc UI
         run: |
           set -euo pipefail
           if [ "${{ github.event.inputs.arch }}" = "amd64" ]; then
@@ -65,9 +65,14 @@ jobs:
           tar -xf "$SPK_FILE" -C docker-ctx
           tar -xzf docker-ctx/package.tgz -C docker-ctx
           
-          # 直接从仓库根目录复制已构建好的 web/ 静态资源
+          # 1. 复制 IMI-LAN 前端静态资源
           cp -R web docker-ctx/web-dist
           cp go2rtc.yaml.example docker-ctx/go2rtc.yaml.example
+
+          # 2. 下载上游 go2rtc v1.10.0 原版 www 管理界面
+          curl -fsSL "https://github.com" -o /tmp/go2rtc-src.tar.gz
+          tar -xzf /tmp/go2rtc-src.tar.gz -C /tmp
+          cp -R /tmp/go2rtc-1.10.0/www docker-ctx/go2rtc-web
 
       - name: Prepare Dockerfile and entrypoint
         run: |
@@ -76,11 +81,11 @@ jobs:
           set -e
           mkdir -p /config /recordings
 
-          # 1. 初始化 go2rtc.yaml，将端口指向 127.0.0.1:1986 并关闭 go2rtc 自带静态托管（交由网关托管）
-          if [ ! -f /config/go2rtc.yaml ]; then
+          # 1. 初始化 go2rtc.yaml，将内部 API 端口指向 127.0.0.1:1986，静态目录指向原版 go2rtc-web
+          if [ ! -s /config/go2rtc.yaml ]; then
             cp /app/go2rtc.yaml.example /config/go2rtc.yaml
             sed -i 's/127.0.0.1:19840/127.0.0.1:1986/g' /config/go2rtc.yaml
-            sed -i 's/static_dir:.*/static_dir: ""/g' /config/go2rtc.yaml
+            sed -i 's|static_dir:.*|static_dir: "/app/go2rtc-web"|g' /config/go2rtc.yaml
           fi
 
           # 2. 初始化 Cookie 签名密钥
@@ -89,15 +94,22 @@ jobs:
             chmod 600 /config/.secret
           fi
 
-          # 3. 后台守护启动 go2rtc（扫码保存令牌或网页点击重启引擎时，go2rtc 退出后 1 秒内自动重新拉起）
+          # 3. 拼装 go2rtc 上游认证参数
+          GO2RTC_AUTH_ARGS=""
+          if [ -n "${GO2RTC_USER}" ] && [ -n "${GO2RTC_PASS}" ]; then
+            GO2RTC_AUTH_ARGS="-go2rtc-user ${GO2RTC_USER} -go2rtc-pass ${GO2RTC_PASS}"
+          fi
+
+          # 4. 后台守护启动 go2rtc
           (while true; do /app/go2rtc -config /config/go2rtc.yaml || true; sleep 1; done) &
 
-          # 4. 前台启动 imi-gateway
+          # 5. 前台启动 imi-gateway
           if [ "${NO_AUTH}" = "true" ]; then
             exec /app/imi-gateway \
               -listen "${LISTEN_ADDR:-0.0.0.0:1984}" \
               -static /app/web \
               -go2rtc "http://127.0.0.1:1986" \
+              $GO2RTC_AUTH_ARGS \
               -qr \
               -config /config/go2rtc.yaml \
               -recording-config /config/recording.json \
