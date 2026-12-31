@@ -112,6 +112,7 @@ jobs:
               -listen "${LISTEN_ADDR:-0.0.0.0:1984}" \
               -static /app/web \
               -go2rtc "http://127.0.0.1:1986" \
+              $GO2RTC_AUTH_ARGS \
               -qr \
               -config /config/go2rtc.yaml \
               -pass-file /config/.password \
